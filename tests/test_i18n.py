@@ -246,3 +246,30 @@ def test_the_brand_mark_and_app_icon_are_shipped():
         path = RESOURCES_DIR / name
         assert path.is_file(), name
         assert "<svg" in path.read_text(encoding="utf-8"), name
+
+
+@pytest.mark.parametrize("language", CATALOGS)
+def test_no_catalog_text_claims_a_verified_publisher(language):
+    text = json.dumps(_load(language), ensure_ascii=False).lower()
+
+    assert "verified publisher" not in text
+    assert "editor verificado" not in text
+
+
+def test_outlook_connect_copy_is_the_spec_text():
+    english = _flatten(_load("en"))
+
+    assert english["connect.outlook.limitation"] == (
+        "Outlook.com and Hotmail work. Microsoft 365 may work if your "
+        "organization allows it. You approve the sign-in in your browser."
+    )
+    assert "{client_id}" in english["connect.outlook.blocked.it_message"]
+    assert "{client_id}" not in english["connect.outlook.blocked.it_message_no_id"]
+
+
+@pytest.mark.parametrize("key", ("uidvalidity_changed", "plan_other_account"))
+def test_spanish_plan_errors_say_escanear(key):
+    text = _flatten(_load("es"))[f"errors.code.{key}"]
+
+    assert "Vuelve a escanear" in text
+    assert "analizar" not in text

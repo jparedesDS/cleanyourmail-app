@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -37,13 +38,19 @@ from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli import CliVersionMismatch
 from cleanyourmail_app.services.config import ConfigService
 from cleanyourmail_app.services.oauth import (
+    REASON_CONSENT,
+    REASON_EXPIRED,
     DeviceCode,
     OAuthError,
     OutlookConnect,
+    consent_client_id,
     outlook_failure_reason,
 )
 from cleanyourmail_app.ui.main_window import MainWindow
 from cleanyourmail_app.ui.pages import connect as CONNECT
+
+sys.path.insert(0, str(Path(__file__).parent / "fixtures"))
+from cli2 import CONNECT_NO_WAIT, CONNECT_WAIT_CONSENT  # noqa: E402
 
 #: Sentinels. They are not real credentials; the fake sidecar must never let
 #: them reach a label, the settings file, the clipboard or the log.
@@ -67,6 +74,7 @@ imap_ssl = true
 imap_starttls = false
 auth = "{auth}"
 oauth = "microsoft"
+transport = "{transport}"
 """
 
 
@@ -121,9 +129,15 @@ class FakeCli:
         self.email = args[args.index("--email") + 1]
         host = args[args.index("--host") + 1] if "--host" in args else "imap.example.com"
         auth = args[args.index("--auth") + 1] if "--auth" in args else "login"
+        # The real CLI writes the transport it was given; Outlook is Graph.
+        transport = (
+            args[args.index("--transport") + 1] if "--transport" in args else "graph"
+        )
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
-            TEMPLATE.format(email=self.email, host=host, auth=auth),
+            TEMPLATE.format(
+                email=self.email, host=host, auth=auth, transport=transport
+            ),
             encoding="utf-8",
         )
         return {
@@ -347,7 +361,6 @@ def test_wait_returns_the_sidecar_result_with_a_long_timeout(cli: FakeCli):
         ("AADSTS65001: The user or administrator has not consented", "consent"),
         ("Tenant admin consent is required for this application", "consent"),
         ("AADSTS50020: User account does not exist in tenant", "consent"),
-        ("The application needs a verified publisher", "consent"),
         ("error=invalid_grant, the sign-in was revoked", "expired"),
         ("The Microsoft sign-in code expired", "expired"),
         ("The sign-in was declined", "expired"),
@@ -396,7 +409,7 @@ def test_start_shows_the_url_code_and_the_limitation(qtbot, page, services, cli)
 
     # The limitation is visible before the person asks Microsoft anything.
     assert page.outlook_limitation.isHidden() is False
-    assert page.outlook_limitation.text() == t("connect.outlook.blocked.body")
+    assert page.outlook_limitation.text() == t("connect.outlook.limitation")
 
     assert _commands(cli)[0][:2] == ["init", "--email"]
     assert _commands(cli)[0][_commands(cli)[0].index("--transport") + 1] == "graph"
@@ -496,23 +509,18 @@ def test_a_doctor_failure_after_approval_stays_on_the_connect_page(
         (
             "Microsoft sign-in failed (unauthorized_client, HTTP 400): "
             "AADSTS65001: The user or administrator has not consented\n",
-            "connect.outlook.blocked.title",
+            "connect.outlook.blocked.it_message_no_id",
             "connect.outlook.blocked.help",
         ),
         (
             "Microsoft sign-in failed: tenant admin consent is required\n",
-            "connect.outlook.blocked.title",
-            "connect.outlook.blocked.help",
-        ),
-        (
-            "Microsoft sign-in failed: the app has no verified publisher\n",
-            "connect.outlook.blocked.title",
+            "connect.outlook.blocked.it_message_no_id",
             "connect.outlook.blocked.help",
         ),
         (
             "Microsoft sign-in failed (invalid_request): AADSTS50020: User account "
             "'me@outlook.com' does not exist in tenant\n",
-            "connect.outlook.blocked.title",
+            "connect.outlook.blocked.it_message_no_id",
             "connect.outlook.blocked.help",
         ),
         (
@@ -521,7 +529,7 @@ def test_a_doctor_failure_after_approval_stays_on_the_connect_page(
             "connect.outlook.retry_hint",
         ),
     ],
-    ids=["aadsts-65001", "admin-consent", "publisher", "aadsts-50020", "invalid-grant"],
+    ids=["aadsts-65001", "admin-consent", "aadsts-50020", "invalid-grant"],
 )
 def test_a_blocked_sign_in_shows_localized_copy_and_stays(
     qtbot, window, services, cli, message, error_key, hint_key
@@ -543,7 +551,7 @@ def test_a_blocked_sign_in_shows_localized_copy_and_stays(
     assert page.error_label.text() == t(error_key)
     assert page.hint_label.text() == t(hint_key)
     # The explanation stays on screen, before and after the failure.
-    assert page.outlook_limitation.text() == t("connect.outlook.blocked.body")
+    assert page.outlook_limitation.text() == t("connect.outlook.limitation")
     # The code is no longer usable, so the start button offers a new one.
     assert page.device_code_panel.isHidden() is True
     assert page.start_button.isEnabled() is True
@@ -562,7 +570,7 @@ def test_a_start_failure_shows_localized_copy_without_raw_sidecar_text(
 
     _start(qtbot, page)
 
-    assert page.error_label.text() == t("connect.outlook.blocked.title")
+    assert page.error_label.text() == t("connect.outlook.blocked.it_message_no_id")
     assert page.hint_label.text() == t("connect.outlook.blocked.help")
     assert "AADSTS" not in _labels(page)
     assert page.start_button.isEnabled() is True
@@ -706,7 +714,7 @@ def test_switching_language_updates_the_outlook_flow(qtbot, window, services):
     window.set_language("es")
 
     t = Translator("es").t
-    assert page.outlook_limitation.text() == t("connect.outlook.blocked.body")
+    assert page.outlook_limitation.text() == t("connect.outlook.limitation")
     assert page.start_button.text() == t("connect.outlook.start")
     assert page.copy_code_button.text() == t("connect.outlook.copy_code")
     assert page.signin_button.text() == t("connect.outlook.url")
@@ -776,7 +784,8 @@ def test_outlook_declining_a_replace_runs_no_connect(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         TEMPLATE.format(
-            email="other@example.com", host="outlook.office365.com", auth="xoauth2"
+            email="other@example.com", host="outlook.office365.com", auth="xoauth2",
+            transport="imap",
         ),
         encoding="utf-8",
     )
@@ -791,3 +800,135 @@ def test_outlook_declining_a_replace_runs_no_connect(
     assert _commands(cli) == []
     assert page.error_label.isHidden() is True
     assert page.start_button.isEnabled() is True
+
+
+# --- CLI 2.0: JSON Lines, error codes, the message for IT ------------------
+
+CLIENT_ID = "11111111-2222-3333-4444-555555555555"
+CONSENT_RESULT = {
+    "ok": False,
+    "exit_code": 2,
+    "data": json.loads(CONNECT_WAIT_CONSENT),
+    "stdout": CONNECT_WAIT_CONSENT,
+    "stderr": "",
+}
+
+
+def _stub_client(tmp_path: Path, output: str):
+    """A real ``CliClient`` over a stub that prints ``output`` and exits 0."""
+    from cleanyourmail_app.services.cli import CliClient
+
+    script = tmp_path / "stub.py"
+    script.write_text(
+        "import sys\nsys.stdout.write(" + repr(output) + ")\n", encoding="utf-8"
+    )
+    return CliClient([sys.executable, str(script)])
+
+
+def test_start_reads_the_device_code_from_json_lines(tmp_path):
+    code = OutlookConnect(_stub_client(tmp_path, CONNECT_NO_WAIT), None).start()
+
+    assert code.user_code == "ABCD1234"
+    assert code.verification_uri == "https://microsoft.com/devicelogin"
+    assert code.expires_in == 900
+
+
+def test_consent_blocked_code_is_consent():
+    assert outlook_failure_reason({"data": {"code": "consent_blocked"}}) == REASON_CONSENT
+
+
+def test_signin_needed_is_expired():
+    assert outlook_failure_reason({"data": {"code": "signin_needed"}}) == REASON_EXPIRED
+    assert (
+        outlook_failure_reason({"stderr": "Error [signin_needed]: sign in again"})
+        == REASON_EXPIRED
+    )
+
+
+def test_verified_publisher_text_is_no_longer_a_consent_marker():
+    assert outlook_failure_reason("the app has no verified publisher") == "failed"
+
+
+def test_the_consent_client_id_is_read_from_the_cli_message():
+    assert consent_client_id(CONSENT_RESULT) == CLIENT_ID
+    assert consent_client_id({"stderr": f"Error [consent_blocked]: app {CLIENT_ID}"}) == CLIENT_ID
+    assert consent_client_id({"data": {"error": "nothing here"}}) == ""
+    assert consent_client_id("not a result") == ""
+
+
+def test_start_failure_carries_the_client_id(cli: FakeCli):
+    cli.run = lambda *a, **k: dict(CONSENT_RESULT)  # type: ignore[method-assign]
+
+    with pytest.raises(OAuthError) as excinfo:
+        OutlookConnect(cli, None).start()
+
+    assert excinfo.value.reason == REASON_CONSENT
+    assert excinfo.value.client_id == CLIENT_ID
+
+
+def test_consent_blocked_shows_the_message_to_forward_to_it(
+    qtbot, page, services, cli
+):
+    t = services.translator.t
+    _start(qtbot, page)
+    cli_wait = cli._connect
+
+    def blocked(args):
+        if "--wait" in args:
+            return dict(CONSENT_RESULT)
+        return cli_wait(args)
+
+    cli._connect = blocked  # type: ignore[method-assign]
+    _approve(qtbot, page)
+    qtbot.waitUntil(lambda: page.error_label.isVisible(), timeout=5000)
+
+    assert page.error_label.text() == t(
+        "connect.outlook.blocked.it_message", client_id=CLIENT_ID
+    )
+    assert page.error_label.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByMouse
+
+
+def test_consent_blocked_without_an_id_uses_the_short_message(
+    qtbot, page, services, cli
+):
+    t = services.translator.t
+    _start(qtbot, page)
+    bare = dict(CONSENT_RESULT, data={"error": "blocked", "code": "consent_blocked"})
+    cli_wait = cli._connect
+    cli._connect = lambda args: bare if "--wait" in args else cli_wait(args)  # type: ignore[method-assign]
+    _approve(qtbot, page)
+    qtbot.waitUntil(lambda: page.error_label.isVisible(), timeout=5000)
+
+    assert page.error_label.text() == t("connect.outlook.blocked.it_message_no_id")
+
+
+def test_the_forward_message_follows_the_language(qtbot, window, services, cli):
+    _select(window, "outlook", "me@outlook.com")
+    page = window.connect_page
+    _start(qtbot, page)
+    cli_wait = cli._connect
+    cli._connect = lambda args: dict(CONSENT_RESULT) if "--wait" in args else cli_wait(args)  # type: ignore[method-assign]
+    _approve(qtbot, page)
+    qtbot.waitUntil(lambda: page.error_label.isVisible(), timeout=5000)
+
+    window.set_language("es")
+
+    assert page.error_label.text() == Translator("es").t(
+        "connect.outlook.blocked.it_message", client_id=CLIENT_ID
+    )
+
+
+def test_hotmail_sign_in_then_doctor_advances(qtbot, window, services, cli):
+    _select(window, "outlook", "me@hotmail.com")
+    page = window.connect_page
+    successes: list[bool] = []
+    page.connectionSucceeded.connect(lambda: successes.append(True))
+    _start(qtbot, page)
+
+    _approve(qtbot, page)
+    qtbot.waitUntil(lambda: bool(successes), timeout=5000)
+
+    assert _commands(cli)[-2:] == [["connect", "outlook", "--wait"], ["doctor"]]
+    assert 'transport = "graph"' in services.config.config_path().read_text(
+        encoding="utf-8"
+    )

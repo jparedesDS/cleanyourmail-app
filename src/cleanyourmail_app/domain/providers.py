@@ -75,7 +75,10 @@ PROVIDERS: tuple[Provider, ...] = (
         domains=("outlook.*", "hotmail.*", "live.*", "msn.*"),
         help_url=f"{GITHUB_DOCS}/MICROSOFT-OAUTH.md",
         status="partial",
-        note="Microsoft 365 admin consent; Outlook.com personal verified publisher.",
+        note=(
+            "Outlook.com and Hotmail work. Microsoft 365 may work if your "
+            "organization allows it."
+        ),
     ),
     Provider(
         id="yahoo",

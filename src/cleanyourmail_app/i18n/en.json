@@ -131,7 +131,7 @@
     },
     "outlook": {
       "label": "Outlook / Microsoft 365",
-      "note": "Microsoft 365 needs admin consent; Outlook.com personal needs a verified publisher."
+      "note": "Outlook.com and Hotmail work. Microsoft 365 may work if your organization allows it."
     },
     "yahoo": {
       "label": "Yahoo",
@@ -192,11 +192,14 @@
       "cancelled": "The sign-in was cancelled in CleanYourMail. If it was already approved at Microsoft, the helper may finish in the background, but this app will not use that result.",
       "expired": "The Microsoft sign-in expired, was declined or was revoked. Start the sign-in again.",
       "failed": "Microsoft sign-in did not finish. Start it again, or check the provider help.",
+      "limitation": "Outlook.com and Hotmail work. Microsoft 365 may work if your organization allows it. You approve the sign-in in your browser.",
       "retry_hint": "Press “Connect Microsoft” to start again.",
       "blocked": {
         "title": "Microsoft blocked the sign-in",
-        "body": "Microsoft 365 accounts need a tenant administrator to approve this app. Outlook.com personal accounts need a verified publisher. CleanYourMail cannot bypass either rule.",
-        "help": "Ask your administrator, or use a custom IMAP connection if your organization allows it."
+        "body": "Microsoft 365 accounts need a tenant administrator to approve this app. CleanYourMail cannot bypass that rule.",
+        "help": "Ask your administrator, or use a custom IMAP connection if your organization allows it.",
+        "it_message": "Your organization has not approved CleanYourMail. Forward this to your IT team: approve the app with ID {client_id} and the delegated permissions Mail.ReadWrite (and Mail.Send) in the Entra admin center → Enterprise applications.",
+        "it_message_no_id": "Your organization has not approved CleanYourMail. Forward this to your IT team: approve the app and the delegated permissions Mail.ReadWrite (and Mail.Send) in the Entra admin center → Enterprise applications."
       }
     },
     "yahoo": {

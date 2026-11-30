@@ -13,10 +13,13 @@ page, logged or rendered, so a response body cannot leak a token into a label.
 
 from __future__ import annotations
 
+import re
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from cleanyourmail_app.services.cli_errors import error_code
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +57,6 @@ _CONSENT_MARKERS = (
     "admin consent",
     "consent_required",
     "aadsts65001",
-    "verified publisher",
     "aadsts50020",
 )
 
@@ -76,9 +78,13 @@ class OAuthError(RuntimeError):
     copy, never this text.
     """
 
-    def __init__(self, message: str, reason: str = REASON_FAILED) -> None:
+    def __init__(
+        self, message: str, reason: str = REASON_FAILED, client_id: str = ""
+    ) -> None:
         super().__init__(message)
         self.reason = reason
+        #: The application ID the CLI names in a consent message, or ``""``.
+        self.client_id = client_id
 
 
 def outlook_failure_reason(source: object) -> str:
@@ -88,12 +94,42 @@ def outlook_failure_reason(source: object) -> str:
     string. Unknown content is ``REASON_FAILED`` so the page still shows a
     clear retry message instead of raw output.
     """
+    code = error_code(source) if isinstance(source, dict) else None
+    if code == "consent_blocked":
+        return REASON_CONSENT
+    if code == "signin_needed":
+        return REASON_EXPIRED
     text = _failure_text(source).lower()
     if any(marker in text for marker in _CONSENT_MARKERS):
         return REASON_CONSENT
     if any(marker in text for marker in _EXPIRED_MARKERS):
         return REASON_EXPIRED
     return REASON_FAILED
+
+
+_GUID = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+
+
+def consent_client_id(source: object) -> str:
+    """The application ID in a consent failure, or ``""`` when there is none.
+
+    It is the only fragment of sidecar text the app ever shows: a GUID matched
+    in ``data["error"]`` or ``stderr``, never the surrounding message.
+    """
+    if not isinstance(source, dict):
+        return ""
+    data = source.get("data")
+    texts = [
+        data.get("error") if isinstance(data, dict) else None,
+        source.get("stderr"),
+    ]
+    for text in texts:
+        match = _GUID.search(text) if isinstance(text, str) else None
+        if match:
+            return match.group(0)
+    return ""
 
 
 def _failure_text(source: object) -> str:
@@ -158,6 +194,7 @@ class OutlookConnect:
             raise OAuthError(
                 "Microsoft sign-in did not return a usable device code.",
                 outlook_failure_reason(result),
+                consent_client_id(result),
             )
 
         try:

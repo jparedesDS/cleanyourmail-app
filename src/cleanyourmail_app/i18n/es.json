@@ -131,7 +131,7 @@
     },
     "outlook": {
       "label": "Outlook / Microsoft 365",
-      "note": "Microsoft 365 necesita consentimiento del administrador; Outlook.com personal necesita un editor verificado."
+      "note": "Outlook.com y Hotmail funcionan. Microsoft 365 puede funcionar si tu organización lo permite."
     },
     "yahoo": {
       "label": "Yahoo",
@@ -192,11 +192,14 @@
       "cancelled": "El inicio de sesión se canceló en CleanYourMail. Si ya se aprobó en Microsoft, el asistente puede terminar en segundo plano, pero esta app no usará ese resultado.",
       "expired": "El inicio de sesión de Microsoft caducó, se rechazó o se revocó. Inícialo de nuevo.",
       "failed": "El inicio de sesión de Microsoft no terminó. Inícialo de nuevo o consulta la ayuda del proveedor.",
+      "limitation": "Outlook.com y Hotmail funcionan. Microsoft 365 puede funcionar si tu organización lo permite. Apruebas el inicio de sesión en tu navegador.",
       "retry_hint": "Pulsa «Conectar Microsoft» para empezar de nuevo.",
       "blocked": {
         "title": "Microsoft bloqueó el inicio de sesión",
-        "body": "Las cuentas de Microsoft 365 necesitan que un administrador apruebe esta app. Las cuentas personales de Outlook.com necesitan un editor verificado. CleanYourMail no puede saltarse ninguna de las dos reglas.",
-        "help": "Pide ayuda a tu administrador o usa una conexión IMAP personalizada si tu organización lo permite."
+        "body": "Las cuentas de Microsoft 365 necesitan que un administrador apruebe esta app. CleanYourMail no puede saltarse esa regla.",
+        "help": "Pide ayuda a tu administrador o usa una conexión IMAP personalizada si tu organización lo permite.",
+        "it_message": "Tu organización no ha aprobado CleanYourMail. Reenvía esto a tu equipo de TI: que aprueben la app con el ID {client_id} y los permisos delegados Mail.ReadWrite (y Mail.Send) en el centro de administración de Entra → Aplicaciones empresariales.",
+        "it_message_no_id": "Tu organización no ha aprobado CleanYourMail. Reenvía esto a tu equipo de TI: que aprueben la app y los permisos delegados Mail.ReadWrite (y Mail.Send) en el centro de administración de Entra → Aplicaciones empresariales."
       }
     },
     "yahoo": {
@@ -473,8 +476,8 @@
       "consent_blocked": "Tu organización no ha aprobado CleanYourMail. La página Conectar muestra un mensaje para enviar a tu equipo de TI.",
       "throttled": "Microsoft está limitando las solicitudes por ahora. Espera unos minutos y vuelve a intentarlo.",
       "folder_missing": "No existe una carpeta que CleanYourMail necesita. Ejecuta de nuevo la prueba de conexión.",
-      "uidvalidity_changed": "Tu buzón cambió desde que se hizo este plan. Vuelve a analizar y crea un plan nuevo.",
-      "plan_other_account": "Este plan pertenece a otra cuenta. Vuelve a analizar y crea un plan nuevo.",
+      "uidvalidity_changed": "Tu buzón cambió desde que se hizo este plan. Vuelve a escanear y crea un plan nuevo.",
+      "plan_other_account": "Este plan pertenece a otra cuenta. Vuelve a escanear y crea un plan nuevo.",
       "plan_invalid": "Falta el plan o está dañado. Crea un plan nuevo.",
       "locked": "Otra tarea de CleanYourMail está cambiando este buzón. Espera a que termine y vuelve a intentarlo.",
       "unsafe_target": "Una dirección para darse de baja no era segura, así que no se le envió nada."

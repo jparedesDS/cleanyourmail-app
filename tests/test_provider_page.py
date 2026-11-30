@@ -446,3 +446,18 @@ def test_switching_language_on_the_preferences_page_keeps_both_controls(
 
     assert window.language_combo.currentData() == "es"
     assert window.preferences_page.language_combo.currentData() == "es"
+
+
+def test_the_outlook_card_says_outlook_works_and_365_is_conditional(
+    qtbot, page, app_services
+):
+    _select(qtbot, page, "outlook")
+
+    note = page.provider_note.text()
+    assert note == app_services.translator.t("provider.outlook.note")
+    assert note == (
+        "Outlook.com and Hotmail work. Microsoft 365 may work if your "
+        "organization allows it."
+    )
+    assert "verified" not in note.lower()
+    assert _card(page, "outlook").badge.property("status") == "partial"
