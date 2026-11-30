@@ -664,6 +664,21 @@ class ReviewPage(QWidget):
             quiet=True,
         )
 
+    def resume(self, next_step: str, status: Mapping[str, Any]) -> None:
+        """Pick up a session the sidecar remembers. Never applies anything.
+
+        ``review_plan`` shows the plan step with its normal Plan button: the
+        saved plan is not shown, and nothing moves until a fresh plan is reviewed.
+        """
+        self.reload()
+        last_run = status.get("last_run")
+        if isinstance(last_run, Mapping):
+            self._loop_active = True
+            if next_step == "verify_folder":
+                moved = last_run.get("moved")
+                self.check_step.set_batch([], moved if isinstance(moved, int) else 0)
+        self.follow_status(status)
+
     def follow_status(self, payload: Mapping[str, Any]) -> None:
         """Show the review step the sidecar's ``next_step`` points at."""
         self._status = payload

@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from cleanyourmail_app import version
+from cleanyourmail_app.domain.flow import page_for
 from cleanyourmail_app.domain.providers import Provider, provider_by_id
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
@@ -80,6 +81,7 @@ class MainWindow(QMainWindow):
         update_checker: Callable[[str], UpdateInfo | None] | None = None,
         update_downloader: Callable[[UpdateInfo], Path] | None = None,
         update_installer: Callable[[Any], object] | None = None,
+        resume: bool = True,
     ) -> None:
         super().__init__()
         self.settings = settings
@@ -126,6 +128,9 @@ class MainWindow(QMainWindow):
         )
         self._update_download_worker.failed.connect(self._on_update_download_failed)
 
+        self._resume_worker = BackgroundCall(self)
+        self._resume_worker.succeeded.connect(self._on_status_resumed)
+
         self.setMinimumSize(900, 620)
         self.resize(1040, 820)
         self.setStyleSheet(theme_stylesheet())
@@ -133,6 +138,9 @@ class MainWindow(QMainWindow):
 
         self._build()
         self.retranslate()
+
+        if resume:
+            self.resume_from_status()
 
         if self.update_checker is not None:
             timer = QTimer(self)
@@ -327,6 +335,40 @@ class MainWindow(QMainWindow):
         if callable(set_provider) and self.pending_provider is not None:
             set_provider(self.pending_provider, self.pending_email)
         self.show_page("connect")
+
+    def resume_from_status(self) -> bool:
+        """Ask ``status --json`` where the person left off, when an account is saved.
+
+        Returns ``False`` without starting anything when there is no saved email
+        or no config file. Never applies anything; a failure changes nothing.
+        """
+        saved = self.settings.load()
+        config_path = self.services.config.config_path()
+        if not saved.email or not config_path.is_file():
+            return False
+        cli = self.services.cli
+        return self._resume_worker.start(lambda: cli.status(config_path=config_path))
+
+    def _on_status_resumed(self, result: object) -> None:
+        """Take the person to the page and review step the status points at."""
+        if self.current_page_key() != "provider":
+            return
+        if not isinstance(result, dict) or not result.get("ok"):
+            return
+        data = result.get("data")
+        if not isinstance(data, dict):
+            return
+        saved = self.settings.load()
+        account = data.get("account")
+        if not isinstance(account, str) or account.strip().lower() != saved.email.lower():
+            return
+        next_step = data.get("next_step")
+        page = page_for(next_step) if isinstance(next_step, str) else None
+        if page == "connect":
+            self._on_continue(saved.provider, saved.email)
+        elif page == "review" and "review" in self.pages:
+            self.show_page("review")
+            self.review_page.resume(next_step, data)
 
     def _on_connect_back(self) -> None:
         """Return to the provider page, dropping any typed secret or code."""
