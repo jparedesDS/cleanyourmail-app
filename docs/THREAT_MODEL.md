@@ -54,7 +54,7 @@ session, CSRF token or localhost listener in 0.7.x. The website is a static, no-
 |---|---|
 | App password left in the widget or undo history | The field is cleared with `setText("")` on save, Back and account change; tests assert `undo()` cannot restore it. |
 | App password in argv | The app never passes a secret as an argument. `save_app_password` writes the file; `CliClient` argv is asserted secret-free. |
-| App password in QSettings, a label or a log | Settings hold only provider, email, preferences and the last update check (`last_update_check`). Errors use localized generic copy, and 0.7.0 writes no local log. Tests scan rendered labels and settings. |
+| App password in QSettings, a label or a log | Settings hold only provider, email, preferences and the last update check (`last_update_check`). Errors use localized generic copy, and 0.7.1 writes no local log. Tests scan rendered labels and settings. |
 | App password written to the wrong account's file | An existing config for another email or IMAP host raises `ConfigMismatchError`; the person must confirm before `init --force`, and the app writes the `password_file` the config actually names. |
 | OAuth token exposed to the UI | The app only calls the sidecar's device-code commands and renders URL/code. It never reads the OAuth store or a token field. |
 | Command injection through a run id, plan path or host | Argument-list subprocesses with no shell; fixed command names; run ids match a strict pattern; plan path is one argv word; custom host rejects spaces and URL schemes. |

@@ -34,7 +34,7 @@ Niente browser, niente server locale, niente account, niente telemetria, nessun 
 messaggi, nessuna eliminazione definitiva. L'app contatta da sola solo il feed pubblico delle release
 GitHub (per gli aggiornamenti) e il Worker di feedback (solo dopo **Invia** e il consenso).
 
-> **Stato:** `0.7.0` è l'attuale release Early MVP per Windows. Include la CLI CleanYourMail `2.0.1`
+> **Stato:** `0.7.1` è l'attuale release Early MVP per Windows. Include la CLI CleanYourMail `2.0.1`
 > congelata come sidecar e analizza l'intera casella di posta, senza il limite di 365 giorni, in
 > lotti dei 5 mittenti più grandi. Gli aggiornamenti automatici restano: l'app installata controlla
 > la release pubblica GitHub, verifica lo SHA-256 dell'installer e installa dopo una conferma. Gmail
@@ -43,16 +43,16 @@ GitHub (per gli aggiornamenti) e il Worker di feedback (solo dopo **Invia** e il
 
 ## Download
 
-[CleanYourMail app 0.7.0 per Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
+[CleanYourMail app 0.7.1 per Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
 è un installer per utente che include la CLI CleanYourMail `2.0.1` fissata come sidecar e non
 richiede privilegi di amministratore.
 
-L'installer 0.7.0 non è firmato. Al primo avvio Windows SmartScreen potrebbe mostrare un avviso di
+L'installer 0.7.1 non è firmato. Al primo avvio Windows SmartScreen potrebbe mostrare un avviso di
 editore sconosciuto: scegli **Ulteriori informazioni**, poi **Esegui comunque**, e confronta lo
-SHA-256 pubblicato con la release con `CleanYourMail-Setup-0.7.0.exe`:
+SHA-256 pubblicato con la release con `CleanYourMail-Setup-0.7.1.exe`:
 
 ```powershell
-Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
+Get-FileHash .\CleanYourMail-Setup-0.7.1.exe -Algorithm SHA256
 ```
 
 La release pubblica anche un file `.sha256` nel formato `HASH  filename`.
@@ -80,7 +80,7 @@ banner propone **Open GitHub**. Se l'installer parte ma fallisce, l'helper riapr
 non resta un banner di errore salvato, quindi usa **Updates** per riprovare o apri la pagina della
 release manualmente.
 
-L'installer 0.7.0 non è firmato, quindi SmartScreen può avvisare durante l'aggiornamento come quando
+L'installer 0.7.1 non è firmato, quindi SmartScreen può avvisare durante l'aggiornamento come quando
 lo esegui a mano: scegli **Ulteriori informazioni**, poi **Esegui comunque**. Lo SHA-256 dimostra che
 il download è integro, non chi lo ha pubblicato; la firma del codice è il prossimo passo di sicurezza.
 Se l'installazione automatica non è disponibile (ad esempio eseguendo dal codice sorgente), lo stesso
@@ -89,7 +89,7 @@ flusso propone la pagina della release per installare manualmente.
 Gmail funziona con una password per le app e la verifica in due passaggi. Outlook.com e Hotmail
 funzionano con l'accesso Microsoft (Microsoft Graph). Gli account di lavoro o scuola Microsoft 365
 possono funzionare se la tua organizzazione lo consente. In caso contrario, l'app mostra un
-messaggio che puoi inoltrare al tuo amministratore IT. macOS e Linux sono fuori ambito per la 0.7.0.
+messaggio che puoi inoltrare al tuo amministratore IT. macOS e Linux sono fuori ambito per la 0.7.1.
 
 ## Perché questa app
 
@@ -135,7 +135,7 @@ python -m pip install -e ".[dev]"
 python -m cleanyourmail_app --version
 ```
 
-`python -m cleanyourmail_app --version` stampa `CleanYourMail app 0.7.0`.
+`python -m cleanyourmail_app --version` stampa `CleanYourMail app 0.7.1`.
 
 Esegui i test:
 
@@ -216,7 +216,7 @@ L'app riporta questi stati con onestà. Non afferma che Microsoft 365, Yahoo o i
   pubblico delle release GitHub (solo versione e IP; al massimo ogni sei ore o con **Updates**) e il
   POST di feedback dopo Invia e consenso. L'accesso di rete alla posta appartiene al sidecar.
 - **Aggiornamenti verificati.** L'installer viene scaricato via HTTPS dalla release GitHub, verificato
-  con lo SHA-256 pubblicato ed eseguito solo dopo una conferma. L'installer 0.7.0 non è firmato,
+  con lo SHA-256 pubblicato ed eseguito solo dopo una conferma. L'installer 0.7.1 non è firmato,
   quindi SmartScreen può avvisare; lo SHA-256 dimostra l'integrità, non l'autore.
 - **Solo CLI.** L'app non può aggiungere capacità che la CLI non ha.
 - **Nessun segreto in argv.** Le password per le app vengono scritte nel `password_file` della CLI;

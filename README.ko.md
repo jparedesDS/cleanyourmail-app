@@ -31,23 +31,23 @@ CleanYourMail CLI를 위한 PySide6 프런트엔드입니다. 사서함 연결�
 
 브라우저도, 로컬 서버도, 계정도, 텔레메트리도, 본문 접근도, 영구 삭제도 없습니다. 앱 자체가 연결하는 곳은 공개 GitHub 릴리스 피드(업데이트용)와 피드백 Worker(보내기를 누르고 동의한 경우에만)뿐입니다.
 
-> **상태:** `0.7.0`은 현재 Windows용 초기 MVP 릴리스입니다. 동결된 CleanYourMail CLI `2.0.1` 사이드카를 포함하며, 365일 제한 없이
+> **상태:** `0.7.1`은 현재 Windows용 초기 MVP 릴리스입니다. 동결된 CleanYourMail CLI `2.0.1` 사이드카를 포함하며, 365일 제한 없이
 > 받은편지함 전체를 스캔하고 가장 큰 발신자 5곳씩 묶어 배치로 처리합니다. 자동 업데이트는 그대로입니다. 설치된 앱이 공개 GitHub 릴리스를 확인하고 설치 프로그램의
 > SHA-256을 검증한 뒤 한 번의 확인으로 설치합니다. Gmail은 작동하고, Outlook.com과 Hotmail은 Microsoft Graph로 작동하며,
 > Microsoft 365는 조건부입니다. [제공자 상태](#provider-status)를 참고하세요.
 
 ## 다운로드
 
-[Windows 10/11 x64용 CleanYourMail 앱 0.7.0](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)은
+[Windows 10/11 x64용 CleanYourMail 앱 0.7.1](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)은
 사용자 단위 설치 프로그램으로, 고정된 CleanYourMail CLI `2.0.1` 사이드카를 포함하며 관리자
 권한이 필요하지 않습니다.
 
-0.7.0 설치 프로그램은 코드 서명이 되어 있지 않습니다. 처음 실행할 때 Windows SmartScreen에
+0.7.1 설치 프로그램은 코드 서명이 되어 있지 않습니다. 처음 실행할 때 Windows SmartScreen에
 "알 수 없는 게시자" 경고가 표시될 수 있습니다. **추가 정보**를 선택한 다음 **실행**을 누르고,
-릴리스와 함께 게시된 SHA-256을 `CleanYourMail-Setup-0.7.0.exe`와 비교하세요.
+릴리스와 함께 게시된 SHA-256을 `CleanYourMail-Setup-0.7.1.exe`와 비교하세요.
 
 ```powershell
-Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
+Get-FileHash .\CleanYourMail-Setup-0.7.1.exe -Algorithm SHA256
 ```
 
 릴리스에는 `HASH  filename` 형식의 `.sha256` 파일도 함께 게시됩니다.
@@ -60,11 +60,11 @@ Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
 
 실패한 업데이트가 반복되거나 앱이 실행 중일 때 설치되는 일은 없습니다. 자동 확인이 실패하면 아무것도 표시되지 않으며 **Updates**를 눌러 직접 확인할 수 있습니다. 수동 확인이 실패하면 현지화된 메시지와 **Open GitHub**가 표시됩니다. 릴리스에 유효한 설치 프로그램이나 체크섬이 없으면 배너가 **Install update** 대신 **Open GitHub**를 제공합니다. 다운로드, 검증 또는 해시가 실패하면 현지화된 오류와 함께 **Install update**로 다시 시도할 수 있고 **Open GitHub**로 릴리스 페이지를 열 수 있습니다. 업데이트 도우미를 시작할 수 없으면 앱은 열린 상태로 남고 배너에 **Open GitHub**가 표시됩니다. 설치 프로그램이 시작된 뒤 실패하면 도우미가 이전 앱을 다시 엽니다. 저장된 실패 배너는 없으므로 **Updates**로 다시 시도하거나 릴리스 페이지를 직접 여세요.
 
-0.7.0 설치 프로그램은 코드 서명이 되어 있지 않아 업데이트 중에도 수동 실행 때와 같이 SmartScreen 경고가 표시될 수 있습니다. **추가 정보**를 선택한 다음 **실행**을 누르세요. SHA-256은 다운로드의 무결성을 증명할 뿐 게시자를 증명하지 않습니다. 코드 서명이 다음 보안 단계입니다. 자동 설치를 사용할 수 없으면(예: 소스에서 실행) 같은 흐름에서 릴리스 페이지를 안내하여 수동으로 설치할 수 있습니다.
+0.7.1 설치 프로그램은 코드 서명이 되어 있지 않아 업데이트 중에도 수동 실행 때와 같이 SmartScreen 경고가 표시될 수 있습니다. **추가 정보**를 선택한 다음 **실행**을 누르세요. SHA-256은 다운로드의 무결성을 증명할 뿐 게시자를 증명하지 않습니다. 코드 서명이 다음 보안 단계입니다. 자동 설치를 사용할 수 없으면(예: 소스에서 실행) 같은 흐름에서 릴리스 페이지를 안내하여 수동으로 설치할 수 있습니다.
 
 Gmail은 앱 비밀번호와 2단계 인증으로 작동합니다. Outlook.com과 Hotmail은 Microsoft 로그인(Microsoft Graph)으로 작동합니다.
 Microsoft 365 회사 또는 학교 계정은 조직에서 허용하는 경우 작동할 수 있습니다. 허용되지 않으면 앱이 IT 관리자에게 전달할 수 있는 메시지를 보여 줍니다.
-0.7.0에서는 macOS와 Linux를 지원하지 않습니다.
+0.7.1에서는 macOS와 Linux를 지원하지 않습니다.
 
 ## 이 앱이 필요한 이유
 
@@ -109,7 +109,7 @@ python -m pip install -e ".[dev]"
 python -m cleanyourmail_app --version
 ```
 
-`python -m cleanyourmail_app --version`을 실행하면 `CleanYourMail app 0.7.0`이 출력됩니다.
+`python -m cleanyourmail_app --version`을 실행하면 `CleanYourMail app 0.7.1`이 출력됩니다.
 
 테스트를 실행하세요.
 
@@ -182,7 +182,7 @@ Microsoft 365에서 동의가 차단되면 앱 ID가 포함된, IT 부서에 전
   **Updates**를 누를 때)과 보내기를 누르고 동의한 뒤의 피드백 POST입니다. 메일 네트워크 접근은
   사이드카가 담당합니다.
 - **업데이트는 검증됩니다.** 설치 프로그램은 GitHub 릴리스에서 HTTPS로 내려받고, 공개된 SHA-256으로
-  검증하며, 한 번의 확인 후에만 실행합니다. 0.7.0 설치 프로그램은 코드 서명이 되어 있지 않아
+  검증하며, 한 번의 확인 후에만 실행합니다. 0.7.1 설치 프로그램은 코드 서명이 되어 있지 않아
   SmartScreen 경고가 표시될 수 있습니다. SHA-256은 무결성을 증명할 뿐 게시자를 증명하지 않습니다.
 - **CLI만 사용합니다.** 앱은 CLI에 없는 기능을 추가할 수 없습니다.
 - **명령줄 인수에 비밀 정보가 없습니다.** 앱 비밀번호는 CLI의 `password_file`에 기록되며,

@@ -163,9 +163,9 @@ def test_no_doc_claims_a_verified_publisher(path):
 def test_every_readme_names_sidecar_2_0_1_and_app_0_7_0(readme):
     text = _flat(readme)
 
-    assert "`2.0.1`" in text and "0.7.0" in text
+    assert "`2.0.1`" in text and "0.7.1" in text
     assert "1.3.0" not in text and "0.6.1" not in text
-    assert "CleanYourMail-Setup-0.7.0.exe" in text
+    assert "CleanYourMail-Setup-0.7.1.exe" in text
 
 
 @pytest.mark.parametrize("readme", READMES, ids=lambda path: path.name)
@@ -177,7 +177,7 @@ def test_third_party_notices_name_cli_v2_0_1():
     text = _flat(ROOT / "THIRD_PARTY_NOTICES.md")
 
     assert "v2.0.1" in text and "v1.3.0" not in text
-    assert "CleanYourMail-Setup-0.7.0.exe" in text
+    assert "CleanYourMail-Setup-0.7.1.exe" in text
 
 
 @pytest.mark.parametrize("name", ["SECURITY.md", "docs/ARCHITECTURE.md", "docs/THREAT_MODEL.md"])

@@ -34,7 +34,7 @@ Kein Browser, kein lokaler Server, kein Konto, keine Telemetrie, kein Zugriff au
 keine endgültige Löschung. Die App kontaktiert selbst nur den öffentlichen GitHub-Release-Feed (für
 Updates) und den Feedback-Worker (erst nach **Senden** und Zustimmung).
 
-> **Status:** `0.7.0` ist die aktuelle Early-MVP-Version für Windows. Sie bündelt die eingefrorene
+> **Status:** `0.7.1` ist die aktuelle Early-MVP-Version für Windows. Sie bündelt die eingefrorene
 > CleanYourMail-CLI `2.0.1` als Sidecar und durchsucht das gesamte Postfach ohne 365-Tage-Limit, in
 > Stapeln der 5 größten Absender. Die automatischen Updates bleiben: Die installierte App prüft den
 > öffentlichen GitHub-Release, verifiziert den SHA-256 des Installers und installiert nach einer
@@ -43,17 +43,17 @@ Updates) und den Feedback-Worker (erst nach **Senden** und Zustimmung).
 
 ## Download
 
-[CleanYourMail app 0.7.0 für Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
+[CleanYourMail app 0.7.1 für Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
 ist ein Installer pro Benutzer, der die festgeschriebene CleanYourMail-CLI `2.0.1` als Sidecar
 bündelt und keine Administratorrechte benötigt.
 
-Der Installer 0.7.0 ist nicht code-signiert. Windows SmartScreen zeigt beim ersten Start
+Der Installer 0.7.1 ist nicht code-signiert. Windows SmartScreen zeigt beim ersten Start
 möglicherweise eine Warnung wegen eines unbekannten Herausgebers: Wähle **Weitere Informationen** und
 dann **Trotzdem ausführen**, und vergleiche die mit dem Release veröffentlichte SHA-256 mit
-`CleanYourMail-Setup-0.7.0.exe`:
+`CleanYourMail-Setup-0.7.1.exe`:
 
 ```powershell
-Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
+Get-FileHash .\CleanYourMail-Setup-0.7.1.exe -Algorithm SHA256
 ```
 
 Das Release veröffentlicht außerdem eine `.sha256`-Datei im Format `HASH  filename`.
@@ -81,7 +81,7 @@ App geöffnet und das Banner bietet **Open GitHub** an. Startet der Installer, s
 öffnet der Helfer die alte App wieder; es gibt kein gespeichertes Fehlerbanner, daher kannst du über
 **Updates** erneut versuchen oder die Release-Seite manuell öffnen.
 
-Der Installer 0.7.0 ist nicht code-signiert, daher kann SmartScreen während des Updates warnen, genau
+Der Installer 0.7.1 ist nicht code-signiert, daher kann SmartScreen während des Updates warnen, genau
 wie beim manuellen Start: Wähle **Weitere Informationen** und dann **Trotzdem ausführen**. Der
 SHA-256 belegt die Unversehrtheit des Downloads, nicht den Herausgeber; Code-Signierung ist der
 nächste Sicherheitsschritt. Ist die automatische Installation nicht verfügbar (z. B. beim Start aus
@@ -91,7 +91,7 @@ Gmail funktioniert mit einem App-Passwort und der Bestätigung in zwei Schritten
 Hotmail funktionieren über die Microsoft-Anmeldung (Microsoft Graph). Microsoft-365-Konten für
 Arbeit oder Schule können funktionieren, wenn deine Organisation es erlaubt. Wenn nicht, zeigt die
 App eine Nachricht, die du an deine IT-Administration weiterleiten kannst. macOS und Linux sind für
-0.7.0 nicht vorgesehen.
+0.7.1 nicht vorgesehen.
 
 ## Warum diese App
 
@@ -139,7 +139,7 @@ python -m pip install -e ".[dev]"
 python -m cleanyourmail_app --version
 ```
 
-`python -m cleanyourmail_app --version` gibt `CleanYourMail app 0.7.0` aus.
+`python -m cleanyourmail_app --version` gibt `CleanYourMail app 0.7.1` aus.
 
 Führe die Tests aus:
 
@@ -226,7 +226,7 @@ validiert.
   GitHub-Release-Abfrage (nur Version und IP; höchstens alle sechs Stunden oder über **Updates**) und
   den Feedback-POST nach Senden und Zustimmung. Der Mail-Netzzugriff gehört zum Sidecar.
 - **Verifizierte Updates.** Der Installer wird per HTTPS aus dem GitHub-Release geladen, gegen den
-  veröffentlichten SHA-256 geprüft und erst nach einer Bestätigung ausgeführt. Der Installer 0.7.0
+  veröffentlichten SHA-256 geprüft und erst nach einer Bestätigung ausgeführt. Der Installer 0.7.1
   ist nicht code-signiert, daher kann SmartScreen warnen; der SHA-256 belegt Integrität, nicht den
   Herausgeber.
 - **Nur CLI.** Die App kann keine Fähigkeiten hinzufügen, die die CLI nicht hat.

@@ -33,7 +33,7 @@ No browser, no local server, no account, no telemetry, no bodies, no permanent d
 itself only calls the public GitHub release feed (for updates) and the feedback Worker (only after
 you press Send and accept the consent line).
 
-> **Status:** `0.7.0` is the current Windows early-MVP release. It bundles the frozen CleanYourMail
+> **Status:** `0.7.1` is the current Windows early-MVP release. It bundles the frozen CleanYourMail
 > CLI `2.0.1` sidecar and scans the whole inbox, with no 365-day limit, in batches of the 5 largest
 > senders. Automatic updates stay: the installed app checks the public GitHub release, verifies the
 > installer's SHA-256 and installs it after one confirmation. Gmail works; Outlook.com and Hotmail
@@ -42,16 +42,16 @@ you press Send and accept the consent line).
 
 ## Download
 
-[CleanYourMail app 0.7.0 for Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
+[CleanYourMail app 0.7.1 for Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
 is a per-user installer that bundles the pinned CleanYourMail CLI `2.0.1` sidecar and needs no
 administrator rights.
 
-The 0.7.0 installer is not code-signed. Windows SmartScreen may show an "Unknown publisher"
+The 0.7.1 installer is not code-signed. Windows SmartScreen may show an "Unknown publisher"
 warning on first launch: choose **More info**, then **Run anyway**, and compare the SHA-256
-published with the release against `CleanYourMail-Setup-0.7.0.exe`:
+published with the release against `CleanYourMail-Setup-0.7.1.exe`:
 
 ```powershell
-Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
+Get-FileHash .\CleanYourMail-Setup-0.7.1.exe -Algorithm SHA256
 ```
 
 The release also publishes a `.sha256` file in `HASH  filename` format.
@@ -59,7 +59,7 @@ The release also publishes a `.sha256` file in `HASH  filename` format.
 Gmail works with an App Password and 2-Step Verification. Outlook.com and Hotmail work through
 Microsoft sign-in (Microsoft Graph). Microsoft 365 work or school accounts may work if your
 organization allows it. If it does not, the app shows a message you can forward to your IT
-administrator. macOS and Linux are out of scope for 0.7.0.
+administrator. macOS and Linux are out of scope for 0.7.1.
 
 ## Automatic updates
 
@@ -83,7 +83,7 @@ open and the banner offers **Open GitHub**. If the installer starts but fails, t
 the old app; there is no saved failure banner, so use **Updates** to retry or open the release page
 manually.
 
-The installer is unsigned in 0.7.0, so Windows SmartScreen may warn during an update just as it does
+The installer is unsigned in 0.7.1, so Windows SmartScreen may warn during an update just as it does
 when you run the installer by hand: choose **More info**, then **Run anyway**. SHA-256 proves the
 download is intact, not who published it; code signing is the next security step. If automatic
 installation is unavailable (for example, when running from source), the same flow offers the
@@ -131,7 +131,7 @@ python -m pip install -e ".[dev]"
 python -m cleanyourmail_app --version
 ```
 
-`python -m cleanyourmail_app --version` prints `CleanYourMail app 0.7.0`.
+`python -m cleanyourmail_app --version` prints `CleanYourMail app 0.7.1`.
 
 Run the tests:
 
@@ -210,7 +210,7 @@ The app reports these states honestly. It does not claim that Microsoft 365, Yah
   and the feedback POST after you press Send and accept the consent line. Mailbox network access
   belongs to the sidecar and goes only to your mail provider.
 - **Verified updates.** The installer is downloaded over HTTPS from the GitHub release, must match
-  the published SHA-256, and runs only after one confirmation. The 0.7.0 installer is unsigned, so
+  the published SHA-256, and runs only after one confirmation. The 0.7.1 installer is unsigned, so
   SmartScreen may warn; SHA-256 proves integrity, not the publisher.
 - **CLI only.** The app cannot add capabilities the CLI does not have.
 - **No secret in argv.** App passwords are written to the CLI `password_file`; the app never passes

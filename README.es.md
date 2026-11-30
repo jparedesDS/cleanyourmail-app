@@ -33,7 +33,7 @@ Sin navegador, sin servidor local, sin cuenta, sin telemetría, sin cuerpos de m
 permanente. La app solo contacta la fuente pública de releases de GitHub (para actualizaciones) y el
 Worker de feedback (solo tras pulsar Enviar y aceptar el consentimiento).
 
-> **Estado:** `0.7.0` es la versión early-MVP actual para Windows. Incluye el sidecar congelado de
+> **Estado:** `0.7.1` es la versión early-MVP actual para Windows. Incluye el sidecar congelado de
 > la CLI de CleanYourMail `2.0.1` y analiza toda la bandeja de entrada, sin el límite de 365 días,
 > en lotes de los 5 remitentes más grandes. Las actualizaciones automáticas se mantienen: la app
 > instalada consulta la release pública de GitHub, verifica el SHA-256 del instalador e instala tras
@@ -42,16 +42,16 @@ Worker de feedback (solo tras pulsar Enviar y aceptar el consentimiento).
 
 ## Descarga
 
-[CleanYourMail app 0.7.0 para Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
+[CleanYourMail app 0.7.1 para Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
 es un instalador por usuario que incluye el sidecar fijado de la CLI de CleanYourMail `2.0.1` y no
 necesita permisos de administrador.
 
-El instalador 0.7.0 no tiene firma de código. Es posible que Windows SmartScreen muestre un aviso
+El instalador 0.7.1 no tiene firma de código. Es posible que Windows SmartScreen muestre un aviso
 de «Editor desconocido» al iniciarlo por primera vez: elige **Más información** y luego **Ejecutar de
-todas formas**, y compara el SHA-256 publicado en la versión con el de `CleanYourMail-Setup-0.7.0.exe`:
+todas formas**, y compara el SHA-256 publicado en la versión con el de `CleanYourMail-Setup-0.7.1.exe`:
 
 ```powershell
-Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
+Get-FileHash .\CleanYourMail-Setup-0.7.1.exe -Algorithm SHA256
 ```
 
 La versión también publica un archivo `.sha256` con el formato `HASH  filename`.
@@ -79,7 +79,7 @@ sigue abierta y el aviso ofrece **Abrir GitHub**. Si el instalador se inicia per
 vuelve a abrir la app anterior; no queda un aviso de error guardado, así que usa **Actualizaciones**
 para reintentar o abre la página de la release a mano.
 
-El instalador 0.7.0 no tiene firma de código, así que SmartScreen puede avisar durante la
+El instalador 0.7.1 no tiene firma de código, así que SmartScreen puede avisar durante la
 actualización igual que al ejecutarlo a mano: elige **Más información** y luego **Ejecutar de todas
 formas**. El SHA-256 demuestra que la descarga está íntegra, no quién la publicó; la firma de código
 es el siguiente paso de seguridad. Si la instalación automática no está disponible (por ejemplo, al
@@ -89,7 +89,7 @@ Gmail funciona con una contraseña de aplicación y la verificación en dos paso
 Hotmail funcionan con el inicio de sesión de Microsoft (Microsoft Graph). Las cuentas de trabajo o
 escuela de Microsoft 365 pueden funcionar si tu organización lo permite. Si no lo permite, la app
 muestra un mensaje que puedes reenviar a tu administrador de TI. macOS y Linux quedan fuera del
-alcance de 0.7.0.
+alcance de 0.7.1.
 
 ## Por qué esta app
 
@@ -135,7 +135,7 @@ python -m pip install -e ".[dev]"
 python -m cleanyourmail_app --version
 ```
 
-`python -m cleanyourmail_app --version` imprime `CleanYourMail app 0.7.0`.
+`python -m cleanyourmail_app --version` imprime `CleanYourMail app 0.7.1`.
 
 Ejecuta las pruebas:
 
@@ -220,7 +220,7 @@ validados.
   de feedback tras pulsar Enviar y aceptar el consentimiento. El acceso de red al correo pertenece al
   sidecar.
 - **Actualizaciones verificadas.** El instalador se descarga por HTTPS desde la release de GitHub, se
-  comprueba con el SHA-256 publicado y solo se ejecuta tras una confirmación. El instalador 0.7.0 no
+  comprueba con el SHA-256 publicado y solo se ejecuta tras una confirmación. El instalador 0.7.1 no
   tiene firma de código, así que SmartScreen puede avisar; el SHA-256 demuestra integridad, no autoría.
 - **Solo la CLI.** La app no puede añadir capacidades que la CLI no tenga.
 - **Ningún secreto en argv.** Las contraseñas de aplicación se escriben en el `password_file` de la
