@@ -68,7 +68,7 @@ from cleanyourmail_app.domain.models import CATEGORIES, Preferences
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli_errors import error_code, message_key
-from cleanyourmail_app.ui.pages.review_steps import CheckStep, SenderTable
+from cleanyourmail_app.ui.pages.review_steps import CheckStep, SenderTable, folder_label
 from cleanyourmail_app.ui.style import set_dynamic_property
 
 #: Scan the whole inbox, as the 2.0 sidecar does by default.
@@ -916,7 +916,13 @@ class ReviewPage(QWidget):
                 dest = str(action.get("dest") or "") if isinstance(action, Mapping) else ""
                 if dest and dest not in folders:
                     folders.append(dest)
-        self._session_runs.append({"run": run, "moved": moved, "folders": folders})
+        self._session_runs.append(
+            {
+                "run": run,
+                "moved": moved,
+                "folders": [folder_label(f, self._translator) for f in folders],
+            }
+        )
         self.check_step.set_batch(folders, moved)
         self.show_step(REVIEW_STEPS.index("check"))
 

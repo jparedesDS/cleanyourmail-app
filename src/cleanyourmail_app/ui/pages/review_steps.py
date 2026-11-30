@@ -25,6 +25,16 @@ from PySide6.QtWidgets import (
 
 from cleanyourmail_app.i18n import Translator
 
+#: The sidecar's placeholder destinations (``tools/planning.py``), shown by name.
+_SPECIAL_FOLDERS = {"__archive__": "review.folder.archive", "__junk__": "review.folder.junk"}
+
+
+def folder_label(dest: str, translator: Translator) -> str:
+    """A readable folder name; real folder names are returned as they are."""
+    key = _SPECIAL_FOLDERS.get(dest)
+    return translator.t(key) if key else dest
+
+
 _HEADER_KEYS = (
     "review.table.sender",
     "review.table.category",
@@ -66,7 +76,7 @@ class SenderTable(QTableWidget):
                 self._sender(data),
                 self._category(data, translator),
                 str(self._int(data.get("messages"))),
-                str(data.get("dest") or ""),
+                folder_label(str(data.get("dest") or ""), translator),
                 self._kept(data, translator),
             )
             for column, text in enumerate(cells):
@@ -165,7 +175,7 @@ class CheckStep(QWidget):
 
     def set_batch(self, folders: Sequence[str], moved: int) -> None:
         """Name the folders that received mail; none means a resumed session."""
-        self._folders = [str(folder) for folder in folders]
+        self._folders = [str(folder) for folder in folders]  # raw, labelled on show
         self._moved = int(moved)
         self.retranslate()
 
@@ -175,7 +185,7 @@ class CheckStep(QWidget):
         if self._folders:
             body = t(
                 "review.check.body",
-                folders=", ".join(self._folders),
+                folders=", ".join(folder_label(f, self._translator) for f in self._folders),
                 count=self._moved,
             )
         else:

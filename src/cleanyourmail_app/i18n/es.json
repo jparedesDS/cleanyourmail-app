@@ -467,6 +467,10 @@
       "group_limit": "{count} por encima del límite por remitente en una ejecución",
       "run_limit": "{count} para una ejecución posterior (límite por ejecución)",
       "deferred": "{count} para un lote posterior"
+    },
+    "folder": {
+      "archive": "Archivo",
+      "junk": "Correo no deseado"
     }
   },
   "apply": {

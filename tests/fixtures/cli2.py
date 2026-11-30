@@ -54,14 +54,14 @@ PLAN_BATCH: dict[str, Any] = {
             "dest": "CleanYourMail/Newsletters",
             "kept": 2,
             "kept_reasons": [
-                {"code": "too_recent", "count": 2, "text": "2 messages are too recent to move."}
+                {"code": "too_recent", "count": 2, "text": "2 kept because they are newer than your minimum age"}
             ],
         },
         {
-            "group": "promo:shop.example.com",
+            "group": "promotion:shop.example.com",
             "sender": "offers@shop.example.com",
             "senders": ["offers@shop.example.com"],
-            "category": "promo",
+            "category": "promotion",
             "messages": 7,
             "dest": "CleanYourMail/Promotions",
             "kept": 0,
@@ -85,7 +85,7 @@ UNSUB_PREVIEW: dict[str, Any] = {
          "mode": "https", "group": "newsletter:news.example.com"},
         {"type": "unsubscribe", "domain": "shop.example.com",
          "sender": "offers@shop.example.com", "target": "mailto:unsub@shop.example.com",
-         "mode": "mailto", "group": "promo:shop.example.com"},
+         "mode": "mailto", "group": "promotion:shop.example.com"},
     ],
     "results": [
         {"status": "ready", "mode": "https", "target": "https://news.example.com/u/1",
@@ -96,7 +96,7 @@ UNSUB_PREVIEW: dict[str, Any] = {
          "code": None, "note": "not a safe target", "manual_url": None},
     ],
     "manual": [
-        {"key": "promo:manual.example.com", "category": "promo", "domain": "manual.example.com",
+        {"key": "promotion:manual.example.com", "category": "promotion", "domain": "manual.example.com",
          "senders": ["hi@manual.example.com"],
          "unsub": {"url": "https://manual.example.com/unsub", "automatic": False}},
     ],

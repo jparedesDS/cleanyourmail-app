@@ -41,8 +41,8 @@ def _moves_plan(total: int = 19) -> dict[str, Any]:
         {"type": "move", "category": "newsletter", "dest": "CleanYourMail/Newsletters",
          "mailbox": "INBOX", "group": "newsletter:news.example.com",
          "uids": list(range(1, first + 1))},
-        {"type": "move", "category": "promo", "dest": "CleanYourMail/Promotions",
-         "mailbox": "INBOX", "group": "promo:shop.example.com",
+        {"type": "move", "category": "promotion", "dest": "CleanYourMail/Promotions",
+         "mailbox": "INBOX", "group": "promotion:shop.example.com",
          "uids": list(range(1000, 1000 + total - first))},
     ]
     return data
@@ -107,6 +107,8 @@ def test_the_plan_shows_one_row_per_sender_with_kept_reasons(page, services):
     assert table.columnCount() == 5
     assert table.item(0, 0).text() == "news@news.example.com (+1)"
     assert table.item(1, 0).text() == "offers@shop.example.com"
+    assert table.item(0, 1).text() == t("preferences.category.newsletter.label")
+    assert table.item(1, 1).text() == t("preferences.category.promotion.label")
     assert table.item(0, 2).text() == "12"
     assert table.item(0, 3).text() == "CleanYourMail/Newsletters"
     assert table.item(0, 4).text() == t("review.kept.too_recent", count=2)
@@ -234,10 +236,45 @@ def test_check_undo_asks_before_undoing_the_batch(page, cli, qtbot, confirm, ser
     assert len(confirm["calls"]) == 2
 
 
-def test_a_zero_move_batch_in_the_loop_asks_status(page, cli, qtbot, confirm):
+def test_special_destinations_are_shown_by_name_in_table_and_check(
+    page, cli, qtbot, confirm, services
+):
+    t = services.translator.t
+    data = _moves_plan()
+    data["rows"][0]["dest"] = "__archive__"
+    data["rows"][1]["dest"] = "__junk__"
+    for action, dest in zip(data["plan"]["actions"], ("__archive__", "__junk__")):
+        action["dest"] = dest
+    cli.results["plan"] = result(data)
+    page.set_plan(result(data))
+    page.review_checkbox.setChecked(True)
+    page.apply_button.click()
+    _wait(page, qtbot)
+
+    assert page.sender_table.item(0, 3).text() == t("review.folder.archive")
+    assert page.sender_table.item(1, 3).text() == t("review.folder.junk")
+    body = page.check_step.body_label.text()
+    assert t("review.folder.archive") in body and t("review.folder.junk") in body
+    assert "__" not in body
+    assert page.session_runs[0]["folders"] == [
+        t("review.folder.archive"), t("review.folder.junk")
+    ]
+
+
+def test_a_real_folder_name_is_shown_unchanged(page):
+    page.set_plan(result(PLAN_BATCH))
+    assert page.sender_table.item(1, 3).text() == "CleanYourMail/Promotions"
+
+
+def test_verify_folder_status_shows_the_check_step(page):
+    page.follow_status(cli2.status("verify_folder"))
+    assert page.current_step_name() == "check"
+
+
+def test_a_zero_move_batch_in_the_loop_asks_status(page, cli, qtbot, confirm, services):
     _apply(page, qtbot)
     cli.results["plan"] = result(PLAN_BATCH)
-    cli.results["status"] = result(cli2.status("check"))
+    cli.results["status"] = result(cli2.status("next_batch"))
     cli.calls.clear()
 
     page.start_plan()
@@ -247,6 +284,8 @@ def test_a_zero_move_batch_in_the_loop_asks_status(page, cli, qtbot, confirm):
 
     assert page.apply_button.isEnabled() is False
     assert page.review_checkbox.isEnabled() is False
+    assert page.current_step_name() == "plan"
+    assert page.plan_button.text() == services.translator.t("review.batch.next")
 
 
 def test_a_failed_status_leaves_the_step_alone(page, cli, qtbot, confirm):

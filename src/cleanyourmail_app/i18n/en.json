@@ -467,6 +467,10 @@
       "group_limit": "{count} over the limit per sender for one run",
       "run_limit": "{count} left for a later run (limit per run)",
       "deferred": "{count} left for a later batch"
+    },
+    "folder": {
+      "archive": "Archive",
+      "junk": "Junk"
     }
   },
   "apply": {
