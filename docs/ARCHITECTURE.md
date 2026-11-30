@@ -43,9 +43,11 @@ a native view and a process wrapper around the frozen sidecar.
 | `src/cleanyourmail_app/ui/pages/provider.py` | Seven provider cards, email validation, account handoff. |
 | `src/cleanyourmail_app/ui/pages/connect.py` | App-password save, doctor, custom host, Outlook device-code UI, Cancel and sensitive-state clearing. |
 | `src/cleanyourmail_app/ui/pages/preferences.py` | Categories, mode, protections, limits, Advanced paths and language; writes the policy through `ConfigService`. |
-| `src/cleanyourmail_app/ui/pages/review.py` | Scan/report/plan rendering, review gate, apply, journal and undo. |
+| `src/cleanyourmail_app/ui/pages/review.py` | The six review steps (scan, report, plan, check, unsubscribe, finish): scan/report/plan rendering, review gate, apply of one batch, journal and undo, and `resume`/`follow_status`, which show the step `status --json` points at. |
+| `src/cleanyourmail_app/ui/pages/review_steps.py` | Widgets for the later steps: the per-sender table, Check, Unsubscribe and Finish (rules and close-out). Built only from existing wizard components. |
 | `src/cleanyourmail_app/ui/widgets/` | Provider card widget. |
 | `src/cleanyourmail_app/ui/dialogs/feedback.py` | Opt-in feedback dialog: type, message, editable checklist, optional contact, consent and localized status. |
+| `src/cleanyourmail_app/domain/flow.py` | Pure mapping from the CLI's `status --json` `next_step` to an app page and review step, the six `REVIEW_STEPS`, `BATCH_SENDERS = 5`, the rules file format per provider and the unsubscribe `--group` rule. |
 | `src/cleanyourmail_app/domain/` | Provider catalog, settings/preferences models, plan constants and the feedback checklist/payload rules. |
 | `src/cleanyourmail_app/services/cli.py` | Locates and runs the sidecar, appends `--json`, parses JSON, verifies the pinned version, supports cancellation. |
 | `src/cleanyourmail_app/services/config.py` | Creates the TOML through `init`, refuses a different account/host, maps `--force`, reads `password_file` and `state_dir`, edits only known policy keys. |
@@ -102,11 +104,24 @@ The trade-off is that fine-grained progress is not streamed yet. A future sideca
 5. `doctor` runs in a worker thread; a success advances to Preferences.
 6. Preferences writes `[scan]`/`[policy]` values line by line, preserving comments and every other
    section, then advances to Review.
-7. Review runs `scan`, `report` and `plan` in workers. Apply stays disabled until a plan has at
+7. Review has six steps: scan, report, plan, check, unsubscribe and finish. `scan` covers the whole
+   inbox; `report` and `plan` run in workers, and the plan asks for a batch of the 5 largest
+   senders (`plan --senders 5`) with a per-sender table. Apply stays disabled until the plan has at
    least one move and the review checkbox is checked.
-8. Apply runs `apply <plan> --yes --action move --limit <n>`; a new apply is refused for the same
-   plan. The journal dialog lists runs and undo passes the full run id after confirmation.
-9. Outlook uses the sidecar's device flow. Cancel terminates a running `--wait` child; a late result
+8. Apply runs `apply <plan> --yes --action move` after a confirmation dialog. No `--limit` is sent:
+   the reviewed batch is the unit, and the move limits come from the CLI policy. A new apply is
+   refused for the same plan. The page then shows Check; the journal dialog lists runs and undo
+   passes the full run id after confirmation.
+9. The loop is driven by `status --json`. Continuing from Check scans again, then the page asks
+   `status` for `next_step` and `domain/flow.py` maps it: `next_batch`, `plan` and `review_plan`
+   show Plan, `verify_folder` shows Check, `unsubscribe` shows Unsubscribe (a dry run first; sending
+   is a separate, confirmed call and Skip is another), and `rules`, `close_out` and `done` show
+   Finish. Apply itself never unsubscribes.
+10. On start, `MainWindow.resume_from_status` calls `status` when an email and a config file exist.
+    If the account matches, `next_step` takes the person to Connect or to Review, where
+    `ReviewPage.resume` opens the right step. It never applies anything, and a failure changes
+    nothing.
+11. Outlook uses the sidecar's device flow. Cancel terminates a running `--wait` child; a late result
    is ignored by the page's epoch guard.
 
 ## Feedback flow
