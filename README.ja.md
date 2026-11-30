@@ -173,6 +173,18 @@ python -m pytest -q
 - ウェブサイト: <https://cleanyourmail.org/>
 - 安全モデル: <https://github.com/jparedesDS/cleanyourmail/blob/master/docs/SAFETY.md>
 
+## ❤️ サポート
+
+このプロジェクトが役に立ったら、Ko-fi または Buy Me a Coffee で活動を支援できます ☕
+
+<a href="https://ko-fi.com/jparedesds" target="_blank"><img src="https://storage.ko-fi.com/cdn/kofi2.png?v=6" alt="Support me on Ko-fi" width="222"/></a> <a href="https://buymeacoffee.com/jparedesds" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="200"/></a>
+
 ## ライセンス
 
 MIT。[LICENSE](LICENSE) を参照してください。
+
+---
+
+<div align="center">
+  <sub>Built and maintained by <a href="https://github.com/jparedesDS">jparedesDS</a> · <a href="https://huggingface.co/jparedesDS">Hugging Face</a> · <a href="https://jparedesds.com/">jparedesds.com</a></sub>
+</div>

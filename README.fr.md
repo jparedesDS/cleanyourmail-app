@@ -242,6 +242,18 @@ Voir [SECURITY.md](SECURITY.md) pour savoir comment signaler une vulnérabilité
 - Site : <https://cleanyourmail.org/>
 - Modèle de sécurité : <https://github.com/jparedesDS/cleanyourmail/blob/master/docs/SAFETY.md>
 
+## ❤️ Soutenir
+
+Si ce projet vous est utile, vous pouvez soutenir mon travail sur Ko-fi ou Buy Me a Coffee ☕
+
+<a href="https://ko-fi.com/jparedesds" target="_blank"><img src="https://storage.ko-fi.com/cdn/kofi2.png?v=6" alt="Support me on Ko-fi" width="222"/></a> <a href="https://buymeacoffee.com/jparedesds" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="200"/></a>
+
 ## Licence
 
 MIT. Voir [LICENSE](LICENSE).
+
+---
+
+<div align="center">
+  <sub>Built and maintained by <a href="https://github.com/jparedesDS">jparedesDS</a> · <a href="https://huggingface.co/jparedesDS">Hugging Face</a> · <a href="https://jparedesds.com/">jparedesds.com</a></sub>
+</div>
