@@ -313,3 +313,46 @@ def test_the_check_step_is_translated(qtbot, services):
         "review.check.continue"
     )
     assert page.check_step.continue_button.text() != "review.check.continue"
+
+
+# -- final-review fixes -------------------------------------------------------
+
+
+def test_a_zero_move_first_plan_asks_status_and_offers_unsubscribe(page, cli, qtbot):
+    """I1: outside the loop, a plan with only unsubscribe groups is not a dead end."""
+    data = copy.deepcopy(PLAN_BATCH)
+    data["plan"]["actions"] = [
+        {"type": "unsubscribe", "group": "newsletter:news.example.com",
+         "domain": "news.example.com", "mode": "one-click",
+         "target": "https://news.example.com/u/1"},
+    ]
+    cli.results["plan"] = result(data)
+    cli.results["status"] = result(cli2.status("unsubscribe"))
+    assert page._loop_active is False
+
+    page.start_plan()
+    qtbot.waitUntil(
+        lambda: any(c[0] == "unsubscribe_preview" for c in cli.calls), timeout=5000
+    )
+    _wait(page, qtbot)
+
+    assert [c[0] for c in cli.calls] == ["plan", "status", "unsubscribe_preview"]
+    assert page.current_step_name() == "unsubscribe"
+    assert not [c for c in cli.calls if c[0] in ("apply", "unsubscribe_send")]
+
+
+def test_a_first_plan_with_no_actions_reaches_finish(page, cli, qtbot):
+    cli.results["plan"] = result(PLAN_BATCH)
+    cli.results["status"] = result(cli2.status("done"))
+
+    page.start_plan()
+    qtbot.waitUntil(lambda: page.current_step_name() == "finish", timeout=5000)
+    _wait(page, qtbot)
+
+    assert [c[0] for c in cli.calls] == ["plan", "status"]
+
+
+def test_a_plan_with_moves_does_not_ask_status(page, cli, qtbot):
+    page.start_plan()
+    _wait(page, qtbot)
+    assert [c[0] for c in cli.calls] == ["plan"]

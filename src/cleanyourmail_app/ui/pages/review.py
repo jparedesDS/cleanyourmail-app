@@ -1313,7 +1313,9 @@ class ReviewPage(QWidget):
         )
         self._refresh_actions()
         self._sync_feedback()
-        if self._loop_active and not self.plan_move_count():
+        if not self.plan_move_count():
+            # Nothing to move, inside the loop or not: the sidecar says whether
+            # unsubscribe, the next batch or the finish comes next.
             self.refresh_status()
 
     @staticmethod
