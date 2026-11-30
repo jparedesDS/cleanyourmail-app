@@ -417,11 +417,14 @@ class FinishStep(QWidget):
     """The last step: rules for new mail, one undo line per run, a reminder.
 
     Nothing here runs a command by itself: the page answers ``rulesRequested``
-    after the save dialog and ``undoRequested`` after the usual confirmation.
+    after the save dialog, ``undoRequested`` after the usual confirmation and
+    ``scanRequested`` with a scan that only leads to a new plan to review. A
+    run marked ``undone`` keeps its line but loses its Undo button.
     """
 
     rulesRequested = Signal(str)
     undoRequested = Signal(str)
+    scanRequested = Signal()
 
     def __init__(self, translator: Translator, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -447,6 +450,12 @@ class FinishStep(QWidget):
         self.rules_button.setMinimumWidth(180)
         self.rules_button.clicked.connect(self._rules_clicked)
         layout.addWidget(self.rules_button)
+
+        self.scan_button = QPushButton(self)
+        self.scan_button.setObjectName("secondary")
+        self.scan_button.setMinimumWidth(180)
+        self.scan_button.clicked.connect(self.scanRequested)
+        layout.addWidget(self.scan_button)
 
         self.runs_label = self._label("muted")
         layout.addWidget(self.runs_label)
@@ -493,8 +502,9 @@ class FinishStep(QWidget):
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
         self.rules_button.setEnabled(not busy)
-        for _label, button in self._lines:
-            button.setEnabled(not busy)
+        self.scan_button.setEnabled(not busy)
+        for (_label, button), entry in zip(self._lines, reversed(self._runs)):
+            button.setEnabled(not busy and not entry.get("undone"))
 
     def _rules_clicked(self) -> None:
         fmt = self.rules_format()
@@ -519,6 +529,7 @@ class FinishStep(QWidget):
         self.rules_label.setVisible(fmt is None)
         self.rules_button.setText(t("review.finish.rules_button"))
         self.rules_button.setVisible(fmt is not None)
+        self.scan_button.setText(t("review.finish.scan"))
 
         self._lines = []
         while self._runs_layout.count():
@@ -538,18 +549,21 @@ class FinishStep(QWidget):
             label.setObjectName("muted")
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
+            count = self._count(entry.get("moved"))
+            undone = bool(entry.get("undone"))
+            key = "review.finish.run_undone" if undone else "review.finish.run_line"
             label.setText(
                 t(
-                    "review.finish.run_line",
+                    key,
                     batch=total - position,
-                    count=self._count(entry.get("moved")),
+                    count=count,
                     run=run,
                 )
             )
             button = QPushButton(t("review.finish.undo"), row)
             button.setObjectName("secondary")
             button.setMinimumWidth(110)
-            button.setEnabled(not self._busy)
+            button.setEnabled(not self._busy and not undone)
             button.clicked.connect(lambda _=False, r=run: self.undoRequested.emit(r))
             row_layout.addWidget(label, 1)
             row_layout.addWidget(button)

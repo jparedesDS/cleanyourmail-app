@@ -505,6 +505,8 @@
       "rules_outlook": "For new mail, add one rule per CleanYourMail folder in Outlook: Settings → Mail → Rules → Add new rule. Condition: From, and add the senders that went to that folder. Action: Move to, and pick the folder. Never choose an action that deletes.",
       "rules_manual": "For new mail, create one filter per CleanYourMail folder in your provider's settings: mail from those senders moves to that folder. Never choose an action that deletes.",
       "run_line": "Batch {batch}: {count} messages moved (run {run})",
+      "run_undone": "Batch {batch}: {count} messages moved, then undone (run {run})",
+      "scan": "Scan for new mail",
       "undo": "Undo",
       "runs_journal": "Earlier batches are in the journal; each one can be undone there.",
       "remove_microsoft_access": "When you are done, remove CleanYourMail under Privacy → Apps and services in your Microsoft account. A later undo will need a new sign-in.",

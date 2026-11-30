@@ -183,3 +183,84 @@ def test_done_says_nothing_is_left(page, services, qtbot):
     assert "Nothing is left to move" in page.finish_step.title_label.text()
     _enter(page, qtbot, services, step="close_out")
     assert "Nothing is left" not in page.finish_step.title_label.text()
+
+
+# -- final-review fixes -------------------------------------------------------
+
+UNDO_DONE = {"run": "20261130-120000", "source_run": "20261130-110000", "restored": 12,
+             "failed": 0, "refused": 0, "operations": []}
+
+
+def test_finish_offers_a_secondary_scan_for_new_mail(page, services, qtbot):
+    """I4: Finish is not a dead end on a later launch."""
+    _enter(page, qtbot, services, step="close_out")
+    button = page.finish_step.scan_button
+    assert button.objectName() == "secondary"
+    assert button.text() == services.translator.t("review.finish.scan")
+    assert button.isVisibleTo(page)
+
+
+@pytest.mark.parametrize("step", ["close_out", "rules", "done"])
+def test_scan_for_new_mail_scans_then_leads_to_a_new_plan(page, cli, services, qtbot, step):
+    """status is plan-based: after a new scan it still says close_out/rules/done."""
+    _enter(page, qtbot, services, step=step)
+    cli.results["status"] = result(cli2.status(step))
+    cli.calls.clear()
+
+    page.finish_step.scan_button.click()
+    qtbot.waitUntil(lambda: page.current_step_name() == "plan", timeout=5000)
+    _wait(page, qtbot)
+
+    assert [c[:2] for c in cli.calls] == [("scan", 0), ("status", services.config.config_path())]
+    assert page.plan_button.isEnabled()
+    assert not [c for c in cli.calls if c[0] in ("apply", "plan")]
+
+    page.plan_button.click()
+    _wait(page, qtbot)
+    assert [c[0] for c in cli.calls][-1] in ("plan", "status")
+    assert any(c[0] == "plan" for c in cli.calls)
+    assert not [c for c in cli.calls if c[0] == "apply"]
+
+
+def test_scan_for_new_mail_follows_any_other_status(page, cli, services, qtbot):
+    _enter(page, qtbot, services, step="close_out")
+    cli.results["status"] = result(cli2.status("unsubscribe"))
+    page.finish_step.scan_button.click()
+    qtbot.waitUntil(lambda: page.current_step_name() == "unsubscribe", timeout=5000)
+    _wait(page, qtbot)
+
+
+def test_a_failed_scan_for_new_mail_stays_on_finish(page, cli, services, qtbot):
+    _enter(page, qtbot, services, step="close_out")
+    cli.results["scan"] = result(
+        cli2.error("locked", "The mailbox is locked."), ok=False, exit_code=2, code="locked"
+    )
+    page.finish_step.scan_button.click()
+    _wait(page, qtbot)
+    assert page.current_step_name() == "finish"
+    # A later status (for example after rules) still lands on Finish.
+    page.follow_status(cli2.status("close_out"))
+    assert page.current_step_name() == "finish"
+
+
+def test_an_undone_run_loses_its_undo_button(page, cli, services, qtbot, answer):
+    """An undone batch cannot be undone again; the CLI would refuse it."""
+    page.session_runs.extend(RUNS)
+    cli.results["undo"] = result(UNDO_DONE)
+    cli.results["status"] = result(cli2.status("close_out"))
+    _enter(page, qtbot, services, step="close_out")
+
+    page.finish_step.run_lines()[0][1].click()
+    _wait(page, qtbot)
+
+    lines = page.finish_step.run_lines()
+    assert len(lines) == 2
+    newest_label, newest_button = lines[0]
+    assert not newest_button.isEnabled()
+    assert newest_label.text() == services.translator.t(
+        "review.finish.run_undone", batch=2, count=12, run="20261130-110000"
+    )
+    assert lines[1][1].isEnabled()
+    cli.calls.clear()
+    newest_button.click()
+    assert "undo" not in _names(cli)

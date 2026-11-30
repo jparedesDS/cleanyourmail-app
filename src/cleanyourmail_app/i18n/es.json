@@ -505,6 +505,8 @@
       "rules_outlook": "Para el correo nuevo, agrega en Outlook una regla por cada carpeta de CleanYourMail: Configuración → Correo → Reglas → Agregar nueva regla. Condición: De, y añade los remitentes que fueron a esa carpeta. Acción: Mover a, y elige la carpeta. Nunca elijas una acción que elimine.",
       "rules_manual": "Para el correo nuevo, crea un filtro por cada carpeta de CleanYourMail en la configuración de tu proveedor: el correo de esos remitentes se mueve a esa carpeta. Nunca elijas una acción que elimine.",
       "run_line": "Lote {batch}: {count} mensajes movidos (ejecución {run})",
+      "run_undone": "Lote {batch}: {count} mensajes movidos; ya se deshizo (ejecución {run})",
+      "scan": "Escanear correo nuevo",
       "undo": "Deshacer",
       "runs_journal": "Los lotes anteriores están en el diario; allí se puede deshacer cada uno.",
       "remove_microsoft_access": "Cuando termines, quita CleanYourMail en Privacidad → Aplicaciones y servicios de tu cuenta de Microsoft. Para deshacer más adelante tendrás que iniciar sesión de nuevo.",

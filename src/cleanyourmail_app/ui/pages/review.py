@@ -426,6 +426,12 @@ class ReviewPage(QWidget):
         #: is, a scan keeps the current step instead of going back to step 0.
         self._loop_active = False
         self._session_runs: list[dict[str, Any]] = []
+        #: True from Finish's "Scan for new mail" until the next status answer:
+        #: status is plan-based and keeps saying rules/close_out/done after a
+        #: new scan, so that answer leads to a new plan instead.
+        self._finish_rescan = False
+        #: The run the last undo asked for, to mark its session line undone.
+        self._undo_run: str | None = None
         self._report_top = REPORT_TOP
         self._step = 0
         self._status_key: str | None = None
@@ -467,6 +473,7 @@ class ReviewPage(QWidget):
         self._close_journal_dialog()
         self._applied = False
         self._loop_active = False
+        self._finish_rescan = False
         self._status = None
         self._set_status(None)
         self._set_error(None)
@@ -655,6 +662,14 @@ class ReviewPage(QWidget):
     def _undo_from_check(self) -> None:
         self.undo(self._last_run or "")
 
+    def _scan_for_new_mail(self) -> None:
+        """From Finish: scan the whole inbox, then plan again. Never applies."""
+        if self._busy is not None:
+            return
+        self._loop_active = True
+        self._finish_rescan = True
+        self.start_scan(SCAN_DAYS)
+
     def refresh_status(self) -> None:
         """Ask ``status --json`` what comes next; a failure changes nothing."""
         config_path = self._services.config.config_path()
@@ -689,10 +704,17 @@ class ReviewPage(QWidget):
                 self.check_step.set_batch([], moved if isinstance(moved, int) else 0)
         self.follow_status(status)
 
-    def follow_status(self, payload: Mapping[str, Any]) -> None:
-        """Show the review step the sidecar's ``next_step`` points at."""
+    def follow_status(self, payload: Mapping[str, Any], *, new_scan: bool = False) -> None:
+        """Show the review step the sidecar's ``next_step`` points at.
+
+        ``new_scan`` is set after Finish's scan for new mail: ``status`` only
+        knows the old plan, so a finish answer shows the plan step instead,
+        where a new plan is made and reviewed as usual.
+        """
         self._status = payload
         name = review_step_for(str(payload.get("next_step") or ""))
+        if new_scan and name == "finish":
+            name = "plan"
         if name in ("scan", "plan", "check", "unsubscribe", "finish"):
             if name == "finish":
                 self._fill_finish(str(payload.get("next_step") or ""))
@@ -854,6 +876,7 @@ class ReviewPage(QWidget):
             return
         if self._busy is not None:
             return
+        self._undo_run = run_id
         config_path = self._services.config.config_path()
         self._start(
             "undo",
@@ -943,6 +966,9 @@ class ReviewPage(QWidget):
         quiet = self._journal_quiet if action == "journal" else False
         if action == "journal":
             self._journal_quiet = False
+        new_scan = False
+        if action == "status":
+            new_scan, self._finish_rescan = self._finish_rescan, False
 
         if action == "apply" and self._is_partial_apply(result):
             try:
@@ -1002,7 +1028,7 @@ class ReviewPage(QWidget):
             elif action == "undo":
                 self._undo_finished(result)
             elif action == "status":
-                self.follow_status(self._payload(result))
+                self.follow_status(self._payload(result), new_scan=new_scan)
             elif action == "rules":
                 self._rules_finished(result)
             elif action in ("unsub_preview", "unsub_send", "unsub_skip"):
@@ -1027,7 +1053,9 @@ class ReviewPage(QWidget):
             self._refresh_actions()
             return
         self._refresh_actions()
-        if action != "status":
+        if action == "status":
+            self._finish_rescan = False
+        else:
             self._fail(action)
 
     def _fail(self, action: str, result: object = None) -> None:
@@ -1036,6 +1064,7 @@ class ReviewPage(QWidget):
         self._set_status(None)
         self._set_error(message_key(code, _ERROR_KEYS[action]))
         if action == "scan":
+            self._finish_rescan = False
             self._clear_scan()
         elif action == "report":
             self._clear_report()
@@ -1214,6 +1243,14 @@ class ReviewPage(QWidget):
         # The newest journal entry is now the undo itself, not a useful
         # "undo last run" target; force a fresh choice from the journal.
         self._last_run = None
+        source = payload.get("source_run")
+        undone_run = source if isinstance(source, str) and source else self._undo_run
+        if restored > 0 and undone_run:
+            # The CLI refuses a second undo of this run; its line says so.
+            for entry in self._session_runs:
+                if entry.get("run") == undone_run:
+                    entry["undone"] = True
+            self.finish_step.retranslate()
         self._set_status("review.undo.done", count=restored)
         if failed or refused:
             self._set_error(
@@ -1903,6 +1940,7 @@ class ReviewPage(QWidget):
         self.finish_step = FinishStep(self._translator, self.step_stack)
         self.finish_step.rulesRequested.connect(self._save_rules)
         self.finish_step.undoRequested.connect(self.undo)
+        self.finish_step.scanRequested.connect(self._scan_for_new_mail)
         self.step_stack.addWidget(self.finish_step)
 
         self.undo_button = QPushButton(self)
