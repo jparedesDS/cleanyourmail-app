@@ -126,7 +126,7 @@ try {
         $CreatedSecretFile = $true
     }
 
-    # CLI state sentinel. The pinned CLI (v1.3.0) stores state under
+    # CLI state sentinel. The pinned CLI (v2.0.1) stores state under
     # %LOCALAPPDATA%\CleanYourMail\<account-key> (tools/config.py); CYM_STATE_DIR
     # would override it, but the app never sets it. Use a unique file in the
     # state root so real account state files are never modified or removed.
@@ -193,7 +193,7 @@ try {
     Assert-True (Test-Path -LiteralPath $installedSidecar) "installed sidecar missing: $installedSidecar"
     $sidecarVersion = (& $installedSidecar "--version" | Out-String).Trim()
     Write-Host "installed sidecar version: $sidecarVersion"
-    Assert-True ($sidecarVersion -eq "CleanYourMail 1.3.0") "unexpected installed sidecar version: '$sidecarVersion'"
+    Assert-True ($sidecarVersion -eq "CleanYourMail 2.0.1") "unexpected installed sidecar version: '$sidecarVersion'"
 
     Write-Host "==> Uninstalling per-user (silent)"
     Assert-True (Test-Path -LiteralPath $Uninstaller) "uninstaller missing: $Uninstaller"

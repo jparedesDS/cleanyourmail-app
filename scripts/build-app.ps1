@@ -190,8 +190,8 @@ try {
     Set-Location $env:TEMP
 
     $sidecarVersion = (& $SidecarExe "--version" | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $sidecarVersion -ne "CleanYourMail 1.3.0") {
-        throw "Sidecar smoke test failed: expected 'CleanYourMail 1.3.0', got '$sidecarVersion' (exit $LASTEXITCODE)."
+    if ($LASTEXITCODE -ne 0 -or $sidecarVersion -ne "CleanYourMail 2.0.1") {
+        throw "Sidecar smoke test failed: expected 'CleanYourMail 2.0.1', got '$sidecarVersion' (exit $LASTEXITCODE)."
     }
 
     $appVersionFile = Join-Path $Root "build\app-version.txt"

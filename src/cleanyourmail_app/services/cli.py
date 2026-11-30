@@ -1,7 +1,7 @@
 """The only bridge to the frozen CleanYourMail CLI sidecar.
 
 The app never implements IMAP, planning or moves: it runs ``cym-cli.exe``
-(CleanYourMail 1.3.0, pinned) and reads its JSON. Two rules hold everywhere in
+(CleanYourMail 2.0.1, pinned) and reads its JSON. Two rules hold everywhere in
 this module:
 
 - No secret is passed in ``argv``. The app writes app passwords to the sidecar's
@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from cleanyourmail_app.domain.models import CATEGORIES, MODES
+from cleanyourmail_app.services.cli_errors import error_code
 
 SIDECAR_ENV = "CYM_CLI"
 SIDECAR_DIR = Path("resources") / "cli"
@@ -40,7 +41,7 @@ VERSION_TIMEOUT = 5
 #: The sidecar the app is built and tested against. A different version may
 #: change the JSON contract or the safety rules, so the app verifies this
 #: before it writes a config or asks for mail changes.
-EXPECTED_CLI_VERSION = "CleanYourMail 1.3.0"
+EXPECTED_CLI_VERSION = "CleanYourMail 2.0.1"
 
 #: A header scan of a year's mail can take minutes on a large mailbox. The
 #: page always runs it off the UI thread, so a generous ceiling is safe.
@@ -61,7 +62,7 @@ class CliError(RuntimeError):
 
 
 class CliVersionMismatch(CliError):
-    """The sidecar answered, but not with the pinned 1.3.0 contract."""
+    """The sidecar answered, but not with the pinned 2.0.1 contract."""
 
 
 def find_sidecar(app_root: Path, explicit: str | None = None) -> Path | None:
@@ -86,29 +87,41 @@ def find_sidecar(app_root: Path, explicit: str | None = None) -> Path | None:
     return None
 
 
-def _parse_json(text: str) -> dict[str, Any]:
-    """Return the last JSON object in the output, or ``{}`` when there is none.
+def parse_json_lines(text: str) -> list[dict[str, Any]]:
+    """Return every JSON object in the output, in order.
 
-    The sidecar prints one object for ``--json``; older builds may add a
-    progress line, so plain parsing is tried first and then a line scan.
+    The 2.0 sidecar prints one indented document for most commands and JSON
+    Lines for ``connect``. The whole text is tried first, so an indented
+    object is one result; otherwise each line is parsed alone. Lines that are
+    not JSON, and JSON that is not an object, are dropped.
     """
-    text = text.lstrip("\ufeff").strip()
+    text = text.lstrip("﻿").strip()
     if not text:
-        return {}
+        return []
     try:
-        parsed: Any = json.loads(text)
+        whole: Any = json.loads(text)
     except json.JSONDecodeError:
-        parsed = None
-        for line in reversed(text.splitlines()):
-            line = line.strip()
-            if not line.startswith("{"):
-                continue
-            try:
-                parsed = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            break
-    return parsed if isinstance(parsed, dict) else {}
+        whole = None
+    else:
+        return [whole] if isinstance(whole, dict) else []
+    objects: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            objects.append(parsed)
+    return objects
+
+
+def _parse_json(text: str) -> dict[str, Any]:
+    """Return the last JSON object in the output, or ``{}`` when there is none."""
+    objects = parse_json_lines(text)
+    return objects[-1] if objects else {}
 
 
 def _positive(value: object, name: str) -> int:
@@ -166,7 +179,7 @@ class CliClient:
         timeout: int = 120,
         cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
-        """Run ``args`` on the sidecar and return ``{ok, exit_code, data, stdout, stderr}``.
+        """Run ``args`` on the sidecar and return ``{ok, exit_code, data, code, stdout, stderr}``.
 
         Without ``cancel_event`` the existing ``subprocess.run`` path is used
         unchanged. With an event, the child is polled every 200 ms; setting the
@@ -196,6 +209,7 @@ class CliClient:
             "stdout": stdout,
             "stderr": stderr,
         }
+        result["code"] = None if result["ok"] else error_code(result)
         if cancelled:
             result["cancelled"] = True
         return result
@@ -242,8 +256,8 @@ class CliClient:
     # -- typed helpers ------------------------------------------------------
     #
     # The wizard never builds argv itself. These helpers mirror the frozen
-    # 1.3.0 commands and keep the ``--json`` flag in one place; each returns
-    # the same ``{ok, exit_code, data, stdout, stderr}`` shape as ``run`` and
+    # 2.0.1 commands and keep the ``--json`` flag in one place; each returns
+    # the same ``{ok, exit_code, data, code, stdout, stderr}`` shape as ``run`` and
     # never raises for a failed command.
 
     def scan(
@@ -360,7 +374,7 @@ class CliClient:
         )
 
     def version(self) -> str:
-        """Return the sidecar's version line, e.g. ``CleanYourMail 1.3.0``."""
+        """Return the sidecar's version line, e.g. ``CleanYourMail 2.0.1``."""
         completed = self._execute([*self.command, "--version"], VERSION_TIMEOUT)
         text = completed.stdout.lstrip("\ufeff").strip()
         if completed.returncode != 0 or not text:

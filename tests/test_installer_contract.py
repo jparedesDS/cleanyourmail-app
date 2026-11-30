@@ -29,7 +29,7 @@ GITIGNORE = ROOT / ".gitignore"
 SMOKE = ROOT / "scripts" / "smoke-installer.ps1"
 SIDECAR_BUILD = ROOT / "scripts" / "build-cli-sidecar.ps1"
 
-SIDECAR_VERSION = "CleanYourMail 1.3.0"
+SIDECAR_VERSION = "CleanYourMail 2.0.1"
 APP_VERSION = "CleanYourMail app 0.6.1"
 
 # Inno Setup writes the literal AppId as "{{GUID}" (the doubled brace escapes
@@ -298,7 +298,7 @@ def test_sidecar_reuse_requires_a_clean_matching_checkout():
 
 requires_sidecar = pytest.mark.skipif(
     not os.environ.get("CYM_CLI"),
-    reason="CYM_CLI is not set; the frozen 1.3.0 sidecar is not available",
+    reason="CYM_CLI is not set; the frozen 2.0.1 sidecar is not available",
 )
 requires_frozen_app = pytest.mark.skipif(
     not os.environ.get("CYM_APP_EXE"),
@@ -319,6 +319,8 @@ def _sidecar_command() -> list[str]:
     path = Path(value)
     if not path.is_file():
         pytest.fail(f"CYM_CLI does not point to a file: {value}")
+    if path.suffix == ".py":
+        return [sys.executable, str(path)]
     return [str(path)]
 
 

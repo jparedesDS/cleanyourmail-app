@@ -1,4 +1,4 @@
-"""Contract tests against the frozen CleanYourMail 1.3.0 sidecar.
+"""Contract tests against the frozen CleanYourMail 2.0.1 sidecar.
 
 They run only when ``CYM_CLI`` points to the sidecar, so the default suite needs
 no binary, no mailbox and no network. The sidecar version and the app's JSON
@@ -11,17 +11,21 @@ assumptions are pinned here; a drift in either fails the build.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
 
 from cleanyourmail_app.services.cli import CliClient
 
-SIDECAR_VERSION = "CleanYourMail 1.3.0"
+sys.path.insert(0, str(Path(__file__).parent / "fixtures"))
+from cli2 import STATUS_KEYS  # noqa: E402
+
+SIDECAR_VERSION = "CleanYourMail 2.0.1"
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CYM_CLI"),
-    reason="CYM_CLI is not set; the frozen 1.3.0 sidecar is not available",
+    reason="CYM_CLI is not set; the frozen 2.0.1 sidecar is not available",
 )
 
 
@@ -30,12 +34,23 @@ def _sidecar_command() -> list[str]:
     path = Path(value)
     if not path.is_file():
         pytest.fail(f"CYM_CLI does not point to a file: {value}")
+    if path.suffix == ".py":
+        return [sys.executable, str(path)]
     return [str(path)]
 
 
-@pytest.fixture(scope="module")
-def client() -> CliClient:
-    return CliClient(_sidecar_command())
+@pytest.fixture
+def client(tmp_path: Path) -> CliClient:
+    # State, sign-in store and default config all live under tmp_path, so the
+    # contract run never reads or writes a real account.
+    return CliClient(
+        _sidecar_command(),
+        env={
+            "CYM_STATE_DIR": str(tmp_path / "state"),
+            "CYM_OAUTH_STORE": str(tmp_path / "oauth.json"),
+            "CYM_CONFIG": str(tmp_path / "default.toml"),
+        },
+    )
 
 
 def test_version_is_pinned(client: CliClient):
@@ -69,3 +84,17 @@ def test_doctor_without_a_config_fails_cleanly(client: CliClient, tmp_path: Path
     message = (result["stderr"] + result["stdout"]).lower()
     assert "config" in message
     assert "not found" in message
+
+
+def test_errors_carry_a_code_on_stderr_and_in_json(client: CliClient, tmp_path: Path):
+    result = client.run(["doctor"], config_path=tmp_path / "absent.toml")
+
+    assert result["exit_code"] == 2 and result["code"] == "config_missing"
+    assert set(result["data"]) == {"error", "code"}
+    assert result["stderr"].startswith("Error [config_missing]:")
+
+
+def test_status_without_a_config_says_init(client: CliClient, tmp_path: Path):
+    data = client.run(["status"], config_path=tmp_path / "absent.toml")["data"]
+
+    assert set(STATUS_KEYS) <= set(data) and data["next_step"] == "init"

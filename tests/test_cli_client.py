@@ -19,6 +19,7 @@ from cleanyourmail_app.services.cli import (
     CliError,
     CliVersionMismatch,
     find_sidecar,
+    parse_json_lines,
 )
 
 FAKE_CLI = Path(__file__).parent / "fixtures" / "fake_cli.py"
@@ -141,9 +142,9 @@ def test_json_failure_wins_over_a_zero_exit(fake: FakeCli):
 
 
 def test_version_reads_the_sidecar_line(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
 
-    assert fake.client().version() == "CleanYourMail 1.3.0"
+    assert fake.client().version() == "CleanYourMail 2.0.1"
     assert fake.recorded_argv() == ["--version"]
 
 
@@ -162,19 +163,19 @@ def test_version_uses_a_short_local_timeout(monkeypatch: pytest.MonkeyPatch):
         seen["argv"] = argv
         seen["timeout"] = timeout
         return subprocess.CompletedProcess(
-            argv, 0, "CleanYourMail 1.3.0\n", ""
+            argv, 0, "CleanYourMail 2.0.1\n", ""
         )
 
     monkeypatch.setattr(client, "_execute", fake_execute)
 
-    assert client.version() == "CleanYourMail 1.3.0"
+    assert client.version() == "CleanYourMail 2.0.1"
     assert seen["argv"] == ["cym-cli", "--version"]
     assert seen["timeout"] == VERSION_TIMEOUT
     assert VERSION_TIMEOUT <= 5
 
 
 def test_cached_version_appears_after_a_verified_read(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
     client = fake.client()
 
     assert client.cached_version is None
@@ -239,7 +240,7 @@ def test_no_secret_is_passed_in_argv_or_output(fake: FakeCli, tmp_path: Path):
     assert set(client.env) == set(os.environ) | {"CYM_PASSWORD"}
 
 def test_verify_version_caches_a_success(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
 
     class CountingClient(CliClient):
         def __init__(self) -> None:
@@ -295,6 +296,38 @@ def test_run_cancels_a_slow_sidecar_and_returns_a_normalized_result():
     assert result["data"] == {}
 
 def test_print_version_returns_the_sidecar_line(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
 
     assert fake.client().print_version() == EXPECTED_CLI_VERSION
+
+
+def test_the_pinned_sidecar_is_2_0_1():
+    assert EXPECTED_CLI_VERSION == "CleanYourMail 2.0.1"
+
+
+def test_json_lines_return_every_object_and_the_last_is_the_data(fake):
+    fake.respond(
+        '{"user_code": "ABC"}\n{"error": "x", "code": "consent_blocked"}\n',
+        exit_code=2,
+    )
+    result = fake.client().run(["connect", "outlook", "--wait"])
+    assert result["data"] == {"error": "x", "code": "consent_blocked"}
+    assert result["ok"] is False and result["code"] == "consent_blocked"
+
+
+def test_an_indented_document_is_still_one_object():
+    assert parse_json_lines('{\n  "a": 1\n}\n') == [{"a": 1}]
+
+
+def test_non_object_and_non_json_lines_are_dropped():
+    assert parse_json_lines('progress...\n[1]\n{"a": 1}\n"x"\n') == [{"a": 1}]
+
+
+def test_the_code_falls_back_to_the_stderr_prefix(fake):
+    fake.respond("", exit_code=2, stderr="Error [locked]: Another command is running\n")
+    assert fake.client().run(["apply"])["code"] == "locked"
+
+
+def test_a_successful_run_has_no_code(fake):
+    fake.respond('{"ok": true}')
+    assert fake.client().run(["validate"])["code"] is None
