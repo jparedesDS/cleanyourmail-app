@@ -520,6 +520,7 @@
     "title": "Aplicando tu plan",
     "running": "Moviendo mensajes…",
     "done": "Listo. Se movieron {count} mensajes.",
+    "done_one": "Listo. Se movió 1 mensaje.",
     "failed": "La ejecución se detuvo antes de terminar.",
     "failed_undo": "Puedes deshacer los mensajes que ya se movieron.",
     "partial": "Algunos mensajes se omitieron. Los mensajes que sí se movieron quedan en el diario y se pueden deshacer.",

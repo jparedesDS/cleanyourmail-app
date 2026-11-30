@@ -1108,7 +1108,7 @@ class ReviewPage(QWidget):
         self._mark_applied(run)
         self._record_batch(run, moved)
         self._set_status(
-            "apply.done",
+            "apply.done_one" if moved == 1 else "apply.done",
             extra=("apply.id", {"run": run}),
             count=moved,
         )

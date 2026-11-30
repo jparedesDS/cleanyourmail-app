@@ -520,6 +520,7 @@
     "title": "Applying your plan",
     "running": "Moving messages…",
     "done": "Done. {count} messages moved.",
+    "done_one": "Done. 1 message moved.",
     "failed": "The run stopped before finishing.",
     "failed_undo": "You can undo the messages that were already moved.",
     "partial": "Some messages were skipped. The messages that were moved are journaled and can be undone.",

@@ -397,3 +397,33 @@ def test_the_singular_keys_exist_in_both_languages(language):
         text = t(key, **args)
         assert text != key
         assert "1 messages" not in text and "1 mensajes" not in text
+
+
+def test_one_moved_message_reads_in_the_singular_after_apply(page, cli, qtbot, confirm,
+                                                             services):
+    """apply.done: "Done. 1 messages moved." read wrong in the live run."""
+    data = copy.deepcopy(PLAN_BATCH)
+    data["plan"]["actions"] = [
+        {"type": "move", "category": "newsletter", "dest": "CleanYourMail/Newsletters",
+         "mailbox": "INBOX", "group": "newsletter:news.example.com", "uids": [7]},
+    ]
+    data["rows"] = data["rows"][:1]
+    cli.results["apply"] = result({**cli2.APPLY_DONE, "moved": 1})
+    page.set_plan(result(data))
+    page.review_checkbox.setChecked(True)
+    page.apply_button.click()
+    _wait(page, qtbot)
+
+    t = services.translator.t
+    text = page.status_label.text()
+    assert text.startswith(t("apply.done_one"))
+    assert "1 messages" not in text
+
+
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_the_apply_done_singular_exists_in_both_languages(language):
+    from cleanyourmail_app.i18n import Translator
+
+    text = Translator(language).t("apply.done_one")
+    assert text != "apply.done_one"
+    assert "1 messages" not in text and "1 mensajes" not in text
