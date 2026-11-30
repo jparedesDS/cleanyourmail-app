@@ -23,7 +23,7 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -43,9 +43,10 @@ VERSION_TIMEOUT = 5
 #: before it writes a config or asks for mail changes.
 EXPECTED_CLI_VERSION = "CleanYourMail 2.0.1"
 
-#: A header scan of a year's mail can take minutes on a large mailbox. The
-#: page always runs it off the UI thread, so a generous ceiling is safe.
-SCAN_TIMEOUT = 900
+#: ``scan`` defaults to the whole inbox in 2.0, which can take a long time on a
+#: large mailbox. The page always runs it off the UI thread, so a generous
+#: ceiling is safe.
+SCAN_TIMEOUT = 3600
 
 #: An apply may move thousands of messages (``max_moves`` can reach 5000), so
 #: the generic two-minute ceiling is too short. A timeout means the outcome is
@@ -55,6 +56,15 @@ APPLY_TIMEOUT = 1800
 #: Undo verifies every message identity before moving it back, which is slower
 #: than the summary calls but bounded by the run being restored.
 UNDO_TIMEOUT = 900
+
+#: Sending unsubscribe requests is one network call per sender.
+UNSUBSCRIBE_TIMEOUT = 900
+
+#: ``unsubscribe`` without ``--yes`` previews and exits 3 ("needs confirmation").
+EXIT_CONFIRM = 3
+
+#: Formats ``rules`` can export.
+RULE_FORMATS = ("gmail", "sieve")
 
 
 class CliError(RuntimeError):
@@ -95,7 +105,7 @@ def parse_json_lines(text: str) -> list[dict[str, Any]]:
     object is one result; otherwise each line is parsed alone. Lines that are
     not JSON, and JSON that is not an object, are dropped.
     """
-    text = text.lstrip("﻿").strip()
+    text = text.lstrip("\ufeff").strip()
     if not text:
         return []
     try:
@@ -128,6 +138,13 @@ def _positive(value: object, name: str) -> int:
     """A whole number of at least one, or ``ValueError`` for a bad call."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def _non_negative(value: object, name: str) -> int:
+    """A whole number of at least zero, or ``ValueError`` for a bad call."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
     return value
 
 
@@ -262,14 +279,17 @@ class CliClient:
 
     def scan(
         self,
-        days: int,
+        days: int = 0,
         *,
         config_path: Path | None = None,
         timeout: int = SCAN_TIMEOUT,
     ) -> dict[str, Any]:
-        """Cache headers from the last ``days`` days (read-only)."""
+        """Cache headers from the last ``days`` days (read-only).
+
+        ``0`` (the default) scans the whole inbox, as the 2.0 sidecar does.
+        """
         return self.run(
-            ["scan", "--days", str(_positive(days, "days"))],
+            ["scan", "--days", str(_non_negative(days, "days"))],
             config_path=config_path,
             timeout=timeout,
         )
@@ -291,6 +311,7 @@ class CliClient:
         mode: str,
         categories: Iterable[str] = CATEGORIES,
         *,
+        senders: int | None = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
         """Write ``plan.json`` from the cache without changing any message.
@@ -311,17 +332,21 @@ class CliClient:
         args = ["plan", "--mode", mode]
         for category in selected:
             args.extend(["--category", category])
+        if senders is not None:
+            args.extend(["--senders", str(_positive(senders, "senders"))])
         return self.run(args, config_path=config_path)
 
     def apply(
         self,
         plan_path: str | Path,
-        limit: int,
+        limit: int | None = None,
         *,
         config_path: Path | None = None,
         timeout: int = APPLY_TIMEOUT,
     ) -> dict[str, Any]:
         """Move at most ``limit`` messages from a reviewed plan.
+
+        With ``limit=None`` no ``--limit`` is sent and the whole batch moves.
 
         ``--action move`` is always explicit: even a plan that also carries
         unsubscribe actions cannot make this call send one. ``--yes`` is the
@@ -329,18 +354,69 @@ class CliClient:
         timeout is not a safe "nothing happened" signal; the caller must close
         its gate because the sidecar may already have moved messages.
         """
+        args = ["apply", _plan_path(plan_path), "--yes", "--action", "move"]
+        if limit is not None:
+            args.extend(["--limit", str(_positive(limit, "limit"))])
+        return self.run(args, config_path=config_path, timeout=timeout)
+
+    def status(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """Read the account, cache, plan and next-step summary."""
+        return self.run(["status"], config_path=config_path)
+
+    def doctor(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """Check the connection and the account's capabilities."""
+        return self.run(["doctor"], config_path=config_path)
+
+    def unsubscribe_preview(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """List what ``unsubscribe`` would send, without sending anything.
+
+        The sidecar exits ``EXIT_CONFIRM`` for a preview; that is a success only
+        when the payload says ``dry_run``. Any other exit 3 stays a failure.
+        """
+        result = self.run(["unsubscribe"], config_path=config_path)
+        data = result.get("data")
+        if (
+            result.get("exit_code") == EXIT_CONFIRM
+            and isinstance(data, dict)
+            and data.get("dry_run") is True
+        ):
+            result = {**result, "ok": True, "code": None}
+        return result
+
+    def unsubscribe_send(
+        self,
+        groups: Sequence[str] | None = None,
+        *,
+        config_path: Path | None = None,
+        timeout: int = UNSUBSCRIBE_TIMEOUT,
+    ) -> dict[str, Any]:
+        """Send the unsubscribe requests, optionally only for some groups."""
+        args = ["unsubscribe", "--yes"]
+        for group in groups or ():
+            if not isinstance(group, str) or not group.strip() or group.startswith("-"):
+                raise ValueError("a group must be a non-empty key that is not a flag")
+            args.extend(["--group", group])
+        return self.run(args, config_path=config_path, timeout=timeout)
+
+    def unsubscribe_skip(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """Decline the unsubscribe step for the current plan (sends nothing)."""
+        return self.run(["unsubscribe", "--skip"], config_path=config_path)
+
+    def rules(
+        self,
+        fmt: str,
+        out: str | os.PathLike,
+        *,
+        config_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Write filter rules built from the journal to ``out``."""
+        if fmt not in RULE_FORMATS:
+            raise ValueError(f"fmt must be one of: {', '.join(RULE_FORMATS)}")
+        if not isinstance(out, (str, os.PathLike)) or not os.fspath(out).strip():
+            raise ValueError("out must not be empty")
         return self.run(
-            [
-                "apply",
-                _plan_path(plan_path),
-                "--yes",
-                "--action",
-                "move",
-                "--limit",
-                str(_positive(limit, "limit")),
-            ],
+            ["rules", "--from-journal", "--format", fmt, "--out", os.fspath(out)],
             config_path=config_path,
-            timeout=timeout,
         )
 
     def journal(

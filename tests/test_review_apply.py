@@ -367,7 +367,7 @@ def test_apply_and_undo_use_timeouts_that_match_their_work(monkeypatch):
     assert seen == [1800, 900]
 
 
-@pytest.mark.parametrize("limit", [0, -1, True, "5", None])
+@pytest.mark.parametrize("limit", [0, -1, True, "5"])
 def test_apply_and_journal_helpers_refuse_a_bad_limit(sidecar, limit):
     client = sidecar.client()
 
