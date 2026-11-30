@@ -196,7 +196,7 @@ class CheckStep(QWidget):
         self.title_label.setText(t("review.check.title"))
         if self._folders:
             body = t(
-                "review.check.body",
+                "review.check.body_one" if self._moved == 1 else "review.check.body",
                 folders=", ".join(folder_label(f, self._translator) for f in self._folders),
                 count=self._moved,
             )
@@ -554,7 +554,7 @@ class FinishStep(QWidget):
             key = "review.finish.run_undone" if undone else "review.finish.run_line"
             label.setText(
                 t(
-                    key,
+                    f"{key}_one" if count == 1 else key,
                     batch=total - position,
                     count=count,
                     run=run,

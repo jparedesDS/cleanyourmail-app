@@ -457,6 +457,7 @@
     "check": {
       "title": "Step 4 · Check the result",
       "body": "We moved {count} messages into: {folders}. Open your mail app and look at those folders. Moved mail keeps its read or unread state, and every batch can be undone.",
+      "body_one": "We moved 1 message into: {folders}. Open your mail app and look at those folders. Moved mail keeps its read or unread state, and every batch can be undone.",
       "body_generic": "Your last batch moved messages into the CleanYourMail folders. Open your mail app and look at them. Moved mail keeps its read or unread state, and every batch can be undone.",
       "continue": "It looks right, continue",
       "undo": "Undo this batch"
@@ -505,7 +506,9 @@
       "rules_outlook": "For new mail, add one rule per CleanYourMail folder in Outlook: Settings → Mail → Rules → Add new rule. Condition: From, and add the senders that went to that folder. Action: Move to, and pick the folder. Never choose an action that deletes.",
       "rules_manual": "For new mail, create one filter per CleanYourMail folder in your provider's settings: mail from those senders moves to that folder. Never choose an action that deletes.",
       "run_line": "Batch {batch}: {count} messages moved (run {run})",
+      "run_line_one": "Batch {batch}: 1 message moved (run {run})",
       "run_undone": "Batch {batch}: {count} messages moved, then undone (run {run})",
+      "run_undone_one": "Batch {batch}: 1 message moved, then undone (run {run})",
       "scan": "Scan for new mail",
       "undo": "Undo",
       "runs_journal": "Earlier batches are in the journal; each one can be undone there.",
@@ -521,6 +524,7 @@
     "failed_undo": "You can undo the messages that were already moved.",
     "partial": "Some messages were skipped. The messages that were moved are journaled and can be undone.",
     "confirm": "Apply this plan and move up to {count} messages? You can undo the run afterwards.",
+    "confirm_one": "Apply this plan and move 1 message? You can undo the run afterwards.",
     "id": "Run {run}"
   },
   "errors": {

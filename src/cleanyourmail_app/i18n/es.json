@@ -457,6 +457,7 @@
     "check": {
       "title": "Paso 4 · Comprueba el resultado",
       "body": "Movimos {count} mensajes a: {folders}. Abre tu aplicación de correo y mira esas carpetas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
+      "body_one": "Movimos 1 mensaje a: {folders}. Abre tu aplicación de correo y mira esas carpetas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
       "body_generic": "Tu último lote movió mensajes a las carpetas de CleanYourMail. Abre tu aplicación de correo y míralas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
       "continue": "Está bien, continuar",
       "undo": "Deshacer este lote"
@@ -505,7 +506,9 @@
       "rules_outlook": "Para el correo nuevo, agrega en Outlook una regla por cada carpeta de CleanYourMail: Configuración → Correo → Reglas → Agregar nueva regla. Condición: De, y añade los remitentes que fueron a esa carpeta. Acción: Mover a, y elige la carpeta. Nunca elijas una acción que elimine.",
       "rules_manual": "Para el correo nuevo, crea un filtro por cada carpeta de CleanYourMail en la configuración de tu proveedor: el correo de esos remitentes se mueve a esa carpeta. Nunca elijas una acción que elimine.",
       "run_line": "Lote {batch}: {count} mensajes movidos (ejecución {run})",
+      "run_line_one": "Lote {batch}: 1 mensaje movido (ejecución {run})",
       "run_undone": "Lote {batch}: {count} mensajes movidos; ya se deshizo (ejecución {run})",
+      "run_undone_one": "Lote {batch}: 1 mensaje movido; ya se deshizo (ejecución {run})",
       "scan": "Escanear correo nuevo",
       "undo": "Deshacer",
       "runs_journal": "Los lotes anteriores están en el diario; allí se puede deshacer cada uno.",
@@ -521,6 +524,7 @@
     "failed_undo": "Puedes deshacer los mensajes que ya se movieron.",
     "partial": "Algunos mensajes se omitieron. Los mensajes que sí se movieron quedan en el diario y se pueden deshacer.",
     "confirm": "¿Aplicar este plan y mover hasta {count} mensajes? Después podrás deshacer la ejecución.",
+    "confirm_one": "¿Aplicar este plan y mover 1 mensaje? Después podrás deshacer la ejecución.",
     "id": "Ejecución {run}"
   },
   "errors": {

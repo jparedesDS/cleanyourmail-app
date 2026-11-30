@@ -911,7 +911,9 @@ class ReviewPage(QWidget):
     def _confirm_apply(self, count: int) -> bool:
         return self._ask(
             self._translator.t("review.apply"),
-            self._translator.t("apply.confirm", count=count),
+            self._translator.t(
+                "apply.confirm_one" if count == 1 else "apply.confirm", count=count
+            ),
         )
 
     def _confirm_undo(self, run: str) -> bool:

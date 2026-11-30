@@ -356,3 +356,44 @@ def test_a_plan_with_moves_does_not_ask_status(page, cli, qtbot):
     page.start_plan()
     _wait(page, qtbot)
     assert [c[0] for c in cli.calls] == ["plan"]
+
+
+def test_one_moved_message_reads_in_the_singular(page, cli, qtbot, confirm, services):
+    """Live Gmail run: "1 messages" in Check, the confirmation and Finish."""
+    data = copy.deepcopy(PLAN_BATCH)
+    data["plan"]["actions"] = [
+        {"type": "move", "category": "newsletter", "dest": "CleanYourMail/Newsletters",
+         "mailbox": "INBOX", "group": "newsletter:news.example.com", "uids": [7]},
+    ]
+    data["rows"] = data["rows"][:1]
+    cli.results["apply"] = result({**cli2.APPLY_DONE, "moved": 1})
+    page.set_plan(result(data))
+    page.review_checkbox.setChecked(True)
+    page.apply_button.click()
+    _wait(page, qtbot)
+
+    t = services.translator.t
+    assert confirm["calls"][0][2] == t("apply.confirm_one")
+    assert "1 messages" not in confirm["calls"][0][2]
+    body = page.check_step.body_label.text()
+    assert body == t("review.check.body_one", folders="CleanYourMail/Newsletters")
+    assert "1 messages" not in body
+    page.follow_status(cli2.status("close_out"))
+    line = page.finish_step.run_lines()[0][0].text()
+    assert line == t("review.finish.run_line_one", batch=1, run="20261101-100600")
+    assert "1 messages" not in line
+
+
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_the_singular_keys_exist_in_both_languages(language):
+    from cleanyourmail_app.i18n import Translator
+
+    t = Translator(language).t
+    for key, args in (
+        ("apply.confirm_one", {}),
+        ("review.check.body_one", {"folders": "X"}),
+        ("review.finish.run_line_one", {"batch": 2, "run": "r"}),
+    ):
+        text = t(key, **args)
+        assert text != key
+        assert "1 messages" not in text and "1 mensajes" not in text
