@@ -725,3 +725,46 @@ def test_update_preferences_never_touches_mailto(
 
     after = path.read_text(encoding="utf-8")
     assert after[after.index("[unsubscribe]") : after.index("[folders]")] == before
+
+
+def _legacy_template(run: int, group: int) -> str:
+    return TEMPLATE.format(email="me@gmail.com").replace(
+        "max_messages_per_run = 500\n", f"max_messages_per_run = {run}\n"
+    ).replace("max_messages_per_group = 200\n", f"max_messages_per_group = {group}\n")
+
+
+def test_migrate_legacy_limits_rewrites_only_the_0_6_defaults(service: ConfigService):
+    path = service.config_path()
+    path.parent.mkdir(parents=True)
+    legacy = _legacy_template(50, 100).replace("days = 30\n", "days = 365\n")
+    path.write_text(legacy, encoding="utf-8")
+
+    assert service.migrate_legacy_limits(Preferences()) is True
+
+    raw = path.read_text(encoding="utf-8")
+    assert raw == legacy.replace("max_messages_per_run = 50\n", "max_messages_per_run = 500\n"
+                                 ).replace("max_messages_per_group = 100\n",
+                                           "max_messages_per_group = 200\n")
+
+
+def test_migrate_legacy_limits_keeps_values_the_person_set(service: ConfigService):
+    path = service.config_path()
+    path.parent.mkdir(parents=True)
+    custom = _legacy_template(50, 30)
+    path.write_text(custom, encoding="utf-8")
+
+    # max_moves 50 was migrated in memory to 500; max_per_group 30 is a choice.
+    assert service.migrate_legacy_limits(Preferences(max_per_group=30)) is True
+    raw = path.read_text(encoding="utf-8")
+    assert "max_messages_per_run = 500\n" in raw
+    assert "max_messages_per_group = 30\n" in raw
+
+    other = _legacy_template(75, 100)
+    path.write_text(other, encoding="utf-8")
+    # The app shows 75/40: neither TOML value is a legacy default to replace.
+    assert service.migrate_legacy_limits(Preferences(max_moves=75, max_per_group=40)) is False
+    assert path.read_text(encoding="utf-8") == other
+
+
+def test_migrate_legacy_limits_without_a_config_does_nothing(service: ConfigService):
+    assert service.migrate_legacy_limits(Preferences()) is False

@@ -20,7 +20,14 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from cleanyourmail_app.domain.models import LANGUAGES, Preferences
+from cleanyourmail_app.domain.models import (
+    DEFAULT_MAX_MOVES,
+    DEFAULT_MAX_PER_GROUP,
+    LANGUAGES,
+    LEGACY_MAX_MOVES,
+    LEGACY_MAX_PER_GROUP,
+    Preferences,
+)
 from cleanyourmail_app.domain.providers import Provider
 from cleanyourmail_app.services.cli import CliClient
 from cleanyourmail_app.services.cli_errors import error_code
@@ -334,6 +341,45 @@ class ConfigService:
         updated = _edit_config(text, preferences, path)
         _write_text_atomically(path, updated)
 
+    def migrate_legacy_limits(self, preferences: Preferences) -> bool:
+        """Replace the 0.6 default limits in the TOML with what the app shows.
+
+        ``Preferences.from_dict`` maps the stored 0.6 defaults (50 per run, 100
+        per group) to the 2.0 defaults in memory only. A resumed session skips
+        Preferences → Continue, so the TOML would keep the old caps. A key is
+        rewritten only when the TOML still holds its 0.6 default and the app
+        shows the 2.0 default; any other value stays. Returns whether the file
+        changed. Raises ``ConfigServiceError`` when the file cannot be read.
+        """
+        if not isinstance(preferences, Preferences):
+            raise TypeError("migrate_legacy_limits() needs a Preferences value")
+        path = self.config_path()
+        if not path.is_file():
+            return False
+        try:
+            text = path.read_bytes().decode("utf-8")
+            policy = tomllib.loads(text).get("policy")
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
+            raise ConfigServiceError(f"Cannot read {path}: {exc}") from exc
+        if not isinstance(policy, dict):
+            return False
+
+        updates: dict[tuple[str, str], str] = {}
+        for key, legacy, current, shown in (
+            ("max_messages_per_run", LEGACY_MAX_MOVES, DEFAULT_MAX_MOVES,
+             preferences.max_moves),
+            ("max_messages_per_group", LEGACY_MAX_PER_GROUP, DEFAULT_MAX_PER_GROUP,
+             preferences.max_per_group),
+        ):
+            value = policy.get(key)
+            if type(value) is int and value == legacy and shown == current:
+                updates[("policy", key)] = str(shown)
+        if not updates:
+            return False
+        updated, _found = _replace_keys(text, updates)
+        _write_text_atomically(path, updated)
+        return True
+
     def validate(self) -> dict[str, Any]:
         """Run the sidecar ``validate`` and return its JSON.
 
@@ -439,6 +485,25 @@ def _edit_config(text: str, preferences: Preferences, path: Path) -> str:
         ("policy", "max_messages_per_group"): str(preferences.max_per_group),
     }
 
+    output, found = _replace_keys(text, updates)
+    missing = [
+        f"[{section_name}] {key}"
+        for section_name, key in updates
+        if (section_name, key) not in found
+    ]
+    if missing:
+        joined = ", ".join(missing)
+        raise ConfigServiceError(
+            f"{path} is missing the keys the app writes: {joined}."
+        )
+
+    return output
+
+
+def _replace_keys(
+    text: str, updates: dict[tuple[str, str], str]
+) -> tuple[str, set[tuple[str, str]]]:
+    """Replace ``(section, key)`` values line by line; keep every other byte."""
     found: set[tuple[str, str]] = set()
     section: str | None = None
     output: list[str] = []
@@ -467,18 +532,7 @@ def _edit_config(text: str, preferences: Preferences, path: Path) -> str:
 
         output.append(line)
 
-    missing = [
-        f"[{section_name}] {key}"
-        for section_name, key in updates
-        if (section_name, key) not in found
-    ]
-    if missing:
-        joined = ", ".join(missing)
-        raise ConfigServiceError(
-            f"{path} is missing the keys the app writes: {joined}."
-        )
-
-    return "".join(output)
+    return "".join(output), found
 
 
 def _write_text_atomically(path: Path, text: str) -> None:

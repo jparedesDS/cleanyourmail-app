@@ -69,6 +69,13 @@ def _categories(value: Any) -> list[str]:
     return result
 
 
+#: The 0.6 default limits and the CLI 2.0 defaults they migrate to.
+LEGACY_MAX_MOVES = 50
+LEGACY_MAX_PER_GROUP = 100
+DEFAULT_MAX_MOVES = 500
+DEFAULT_MAX_PER_GROUP = 200
+
+
 @dataclass
 class Preferences:
     """What to clean, how, and what to protect.
@@ -125,9 +132,13 @@ class Preferences:
             protect_starred=payload.get("protect_starred", True),
             protect_answered=payload.get("protect_answered", True),
             min_age_days=payload.get("min_age_days", 30),
-            max_moves=_migrate_default(payload.get("max_moves", 500), 50, 500),
+            max_moves=_migrate_default(
+                payload.get("max_moves", DEFAULT_MAX_MOVES), LEGACY_MAX_MOVES, DEFAULT_MAX_MOVES
+            ),
             max_per_group=_migrate_default(
-                payload.get("max_per_group", 200), 100, 200
+                payload.get("max_per_group", DEFAULT_MAX_PER_GROUP),
+                LEGACY_MAX_PER_GROUP,
+                DEFAULT_MAX_PER_GROUP,
             ),
             language=payload.get("language", "en"),
         )

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from cleanyourmail_app.domain.models import AppSettings
+from cleanyourmail_app.domain.models import AppSettings, Preferences
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.config import ConfigService
 from cleanyourmail_app.ui.main_window import MainWindow
@@ -25,15 +25,16 @@ LAST_RUN = {"run": "r1", "when": "2026-11-01T10:10:00Z", "moved": 19, "undone": 
 
 @pytest.fixture
 def window_factory(qtbot, tmp_path, translator, settings_store):
-    def make(settings: AppSettings = SAVED, status_result=None, *, config: bool = True):
+    def make(settings: AppSettings = SAVED, status_result=None, *, config: bool = True,
+             toml: str = "# test\n", **results):
         if status_result is None:
             status_result = result(cli2.status("scan"))
-        cli = ScriptedCli(status=status_result)
+        cli = ScriptedCli(status=status_result, **results)
         app_data = tmp_path / "appdata"
         app_data.mkdir(exist_ok=True)
         cfg = ConfigService(cli, app_data, tmp_path / "secret.txt")
         if config:
-            cfg.config_path().write_text("# test\n", encoding="utf-8")
+            cfg.config_path().write_text(toml, encoding="utf-8")
         else:
             cfg.config_path().unlink(missing_ok=True)
         services = AppServices(
@@ -158,3 +159,52 @@ def test_a_late_status_after_the_person_moved_on_is_ignored(window_factory):
     window.show_page("connect")
     window._on_status_resumed(_ok("plan"))
     assert window.current_page_key() == "connect"
+
+
+# -- final-review fixes -------------------------------------------------------
+
+LEGACY_TOML = """\
+[account]
+email = "me@gmail.com"
+
+[scan]
+mailboxes = ["INBOX"]
+days = 365
+
+[policy]
+min_age_days = 30
+protect_answered = true
+protect_flagged = true
+max_messages_per_run = {run}
+max_messages_per_group = {group}
+"""
+
+
+def test_resume_writes_the_migrated_limits_to_a_legacy_toml(window_factory, tmp_path):
+    """I2: a 0.6.1 TOML keeps 50/100 while Preferences shows 500/200."""
+    legacy = AppSettings(
+        provider="gmail", email="me@gmail.com",
+        preferences=Preferences(max_moves=50, max_per_group=100),
+    )
+    window, _ = window_factory(
+        legacy, _ok("plan"), toml=LEGACY_TOML.format(run=50, group=100)
+    )
+
+    text = window.services.config.config_path().read_text(encoding="utf-8")
+    assert "max_messages_per_run = 500\n" in text
+    assert "max_messages_per_group = 200\n" in text
+    # Only the two legacy limits change.
+    assert "days = 365\n" in text
+    assert window.current_page_key() == "review"
+
+
+def test_resume_keeps_limits_the_person_chose(window_factory):
+    chosen = AppSettings(
+        provider="gmail", email="me@gmail.com",
+        preferences=Preferences(max_moves=75, max_per_group=30),
+    )
+    window, _ = window_factory(chosen, _ok("plan"), toml=LEGACY_TOML.format(run=75, group=30))
+
+    text = window.services.config.config_path().read_text(encoding="utf-8")
+    assert "max_messages_per_run = 75\n" in text
+    assert "max_messages_per_group = 30\n" in text

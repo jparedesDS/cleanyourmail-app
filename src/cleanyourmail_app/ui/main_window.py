@@ -42,6 +42,7 @@ from cleanyourmail_app.domain.providers import Provider, provider_by_id
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli import CliError
+from cleanyourmail_app.services.config import ConfigServiceError
 from cleanyourmail_app.services.installer import InstallerUnavailable
 from cleanyourmail_app.services.settings import SettingsStore
 from cleanyourmail_app.services.updates import RELEASES_PAGE, UpdateInfo
@@ -341,11 +342,19 @@ class MainWindow(QMainWindow):
 
         Returns ``False`` without starting anything when there is no saved email
         or no config file. Never applies anything; a failure changes nothing.
+
+        Resume skips Preferences → Continue, so the 0.6 default limits a 0.6.1
+        TOML still holds are replaced first with the values Preferences shows.
+        Best-effort: a config the app cannot read is left as it is.
         """
         saved = self.settings.load()
         config_path = self.services.config.config_path()
         if not saved.email or not config_path.is_file():
             return False
+        try:
+            self.services.config.migrate_legacy_limits(saved.preferences)
+        except (ConfigServiceError, OSError):
+            pass
         cli = self.services.cli
         return self._resume_worker.start(lambda: cli.status(config_path=config_path))
 
