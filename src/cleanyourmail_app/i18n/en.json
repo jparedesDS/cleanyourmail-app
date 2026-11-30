@@ -326,7 +326,10 @@
       "steps": {
         "scan": "1 Scan",
         "report": "2 Report",
-        "plan": "3 Plan"
+        "plan": "3 Plan",
+        "check": "4 Check",
+        "unsubscribe": "5 Unsubscribe",
+        "finish": "6 Finish"
       },
       "scan": {
         "title": "Step 1 · Scan your mailbox",
@@ -426,7 +429,45 @@
     "journal_run": "Run",
     "journal_messages": "Messages",
     "journal_ops": "Ops",
-    "close": "Close"
+    "close": "Close",
+    "batch": {
+      "next": "Continue with the next batch"
+    },
+    "check": {
+      "title": "Step 4 · Check the result",
+      "body": "We moved {count} messages into: {folders}. Open your mail app and look at those folders. Moved mail keeps its read or unread state, and every batch can be undone.",
+      "body_generic": "Your last batch moved messages into the CleanYourMail folders. Open your mail app and look at them. Moved mail keeps its read or unread state, and every batch can be undone.",
+      "continue": "It looks right, continue",
+      "undo": "Undo this batch"
+    },
+    "table": {
+      "sender": "Sender",
+      "category": "Category",
+      "messages": "Messages",
+      "folder": "Folder",
+      "kept": "Kept (why)"
+    },
+    "kept": {
+      "too_recent": "{count} too recent to move",
+      "starred": "{count} starred",
+      "answered": "{count} already answered",
+      "protected": "{count} look important (orders, security, banking, personal)",
+      "protected_sender": "{count} from a sender you protected",
+      "important_in_group": "{count} kept because the same sender also sent something important",
+      "kept_by_category": "{count} personal or transactional, never moved",
+      "unknown_date": "{count} with a date that could not be read",
+      "no_sender": "{count} without a sender",
+      "no_headers": "{count} without sender headers",
+      "no_message_id": "{count} without a Message-ID, so a move could not be undone",
+      "low_confidence_spam": "{count} not clearly spam",
+      "already_junk": "{count} already in Junk",
+      "already_filed": "{count} already in the right folder",
+      "not_in_inbox": "{count} outside the inbox (Gmail archive only moves inbox mail)",
+      "policy": "{count} kept by your settings",
+      "group_limit": "{count} over the limit per sender for one run",
+      "run_limit": "{count} left for a later run (limit per run)",
+      "deferred": "{count} left for a later batch"
+    }
   },
   "apply": {
     "title": "Applying your plan",

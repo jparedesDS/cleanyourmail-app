@@ -305,7 +305,7 @@ class FakeCli:
         self.report_result: Any = _result(REPORT)
         self.plan_result: Any = _plan_result(PLAN_MESSAGES)
 
-    def scan(self, days: int, *, config_path: Path | None = None) -> dict[str, Any]:
+    def scan(self, days: int = 0, *, config_path: Path | None = None) -> dict[str, Any]:
         self.calls.append(("scan", days, config_path))
         return self.scan_result
 
@@ -318,6 +318,7 @@ class FakeCli:
         mode: str,
         categories: list[str],
         *,
+        senders: int | None = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
         self.calls.append(("plan", mode, list(categories), config_path))
@@ -383,7 +384,7 @@ def test_a_successful_scan_shows_the_result_and_continues(page, cli, qtbot, serv
     page.start_scan()
     _wait(page, qtbot)
 
-    assert cli.calls[-1][:2] == ("scan", 365)
+    assert cli.calls[-1][:2] == ("scan", 0)
     assert page.current_step() == 0
     assert page.scan_result.isHidden() is False
     assert page.scan_continue_button.isHidden() is False
@@ -590,6 +591,9 @@ def test_spanish_retranslation_updates_the_whole_wizard(page, services):
         t("review.wizard.steps.scan"),
         t("review.wizard.steps.report"),
         t("review.wizard.steps.plan"),
+        t("review.wizard.steps.check"),
+        t("review.wizard.steps.unsubscribe"),
+        t("review.wizard.steps.finish"),
     ]
     assert page.scan_title_label.text() == t("review.wizard.scan.title")
     assert page.scan_button.text() == t("review.wizard.scan.action")

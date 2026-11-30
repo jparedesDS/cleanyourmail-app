@@ -8,7 +8,7 @@ pinned, not assumed.
 
 What these tests pin down:
 
-* Scan asks for 365 days, report for the top 30 senders, and the plan receives
+* Scan asks for the whole inbox (0 days), report for the top 30 senders, and the plan receives
   exactly the categories and mode stored in ``Preferences``.
 * The scan cards show the cached total and per-category counts; the report
   cards show totals and sender groups.
@@ -262,7 +262,7 @@ class FakeCli:
             raise result
         return result
 
-    def scan(self, days: int, *, config_path: Path | None = None) -> dict[str, Any]:
+    def scan(self, days: int = 0, *, config_path: Path | None = None) -> dict[str, Any]:
         self.calls.append(("scan", days, config_path))
         return self._answer(self.scan_result)
 
@@ -275,6 +275,7 @@ class FakeCli:
         mode: str,
         categories: list[str],
         *,
+        senders: int | None = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
         self.calls.append(("plan", mode, list(categories), config_path))
@@ -422,7 +423,7 @@ def test_scan_uses_the_days_it_is_given_and_shows_counts(page, cli, qtbot, servi
     page.start_scan(SCAN_DAYS)
     _wait(page, qtbot)
 
-    assert cli.calls[-1][:2] == ("scan", 365)
+    assert cli.calls[-1][:2] == ("scan", 0)
     assert page.scan_total_label.text() == "10"
     t = services.translator.t
     counts = page.scan_categories_label.text()
@@ -434,11 +435,11 @@ def test_scan_uses_the_days_it_is_given_and_shows_counts(page, cli, qtbot, servi
     assert page.status_label.text() == t("review.scan_done")
 
 
-def test_the_scan_button_scans_a_year(page, cli, qtbot, services):
+def test_the_scan_button_scans_the_whole_inbox(page, cli, qtbot, services):
     page.scan_button.click()
     _wait(page, qtbot)
 
-    assert cli.calls[-1][1] == 365
+    assert cli.calls[-1][1] == 0
     assert page.status_label.text() == services.translator.t("review.scan_done")
 
 
@@ -755,7 +756,7 @@ def test_preferences_continue_reaches_the_review_page(window):
 def test_the_step_bar_has_translated_accessible_names(page, services):
     t = services.translator.t
     assert page.wizard_step_labels[0].accessibleName() == t(
-        "review.wizard.step_of", current=1, total=3
+        "review.wizard.step_of", current=1, total=6
     )
 
     page.show_step(1)
@@ -765,5 +766,5 @@ def test_the_step_bar_has_translated_accessible_names(page, services):
         summary=t("review.wizard.steps.scan"),
     )
     assert page.wizard_step_labels[1].accessibleName() == t(
-        "review.wizard.step_of", current=2, total=3
+        "review.wizard.step_of", current=2, total=6
     )

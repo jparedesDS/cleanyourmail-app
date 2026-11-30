@@ -326,7 +326,10 @@
       "steps": {
         "scan": "1 Escanear",
         "report": "2 Informe",
-        "plan": "3 Plan"
+        "plan": "3 Plan",
+        "check": "4 Comprobar",
+        "unsubscribe": "5 Bajas",
+        "finish": "6 Final"
       },
       "scan": {
         "title": "Paso 1 · Escanea tu buzón",
@@ -426,7 +429,45 @@
     "journal_run": "Ejecución",
     "journal_messages": "Mensajes",
     "journal_ops": "Operaciones",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "batch": {
+      "next": "Continuar con el siguiente lote"
+    },
+    "check": {
+      "title": "Paso 4 · Comprueba el resultado",
+      "body": "Movimos {count} mensajes a: {folders}. Abre tu aplicación de correo y mira esas carpetas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
+      "body_generic": "Tu último lote movió mensajes a las carpetas de CleanYourMail. Abre tu aplicación de correo y míralas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
+      "continue": "Está bien, continuar",
+      "undo": "Deshacer este lote"
+    },
+    "table": {
+      "sender": "Remitente",
+      "category": "Categoría",
+      "messages": "Mensajes",
+      "folder": "Carpeta",
+      "kept": "Se quedan (motivo)"
+    },
+    "kept": {
+      "too_recent": "{count} demasiado recientes para mover",
+      "starred": "{count} con estrella",
+      "answered": "{count} ya respondidos",
+      "protected": "{count} parecen importantes (pedidos, seguridad, banca, personales)",
+      "protected_sender": "{count} de un remitente que protegiste",
+      "important_in_group": "{count} se quedan porque el mismo remitente envió algo importante",
+      "kept_by_category": "{count} personales o transaccionales, nunca se mueven",
+      "unknown_date": "{count} con una fecha que no se pudo leer",
+      "no_sender": "{count} sin remitente",
+      "no_headers": "{count} sin cabeceras de remitente",
+      "no_message_id": "{count} sin Message-ID, así que no se podría deshacer el movimiento",
+      "low_confidence_spam": "{count} que no son claramente spam",
+      "already_junk": "{count} ya están en Correo no deseado",
+      "already_filed": "{count} ya están en la carpeta correcta",
+      "not_in_inbox": "{count} fuera de la bandeja de entrada (el archivo de Gmail solo mueve correo de la bandeja)",
+      "policy": "{count} se quedan según tus ajustes",
+      "group_limit": "{count} por encima del límite por remitente en una ejecución",
+      "run_limit": "{count} para una ejecución posterior (límite por ejecución)",
+      "deferred": "{count} para un lote posterior"
+    }
   },
   "apply": {
     "title": "Aplicando tu plan",

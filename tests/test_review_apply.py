@@ -7,8 +7,8 @@ typed-helper calls and answers with the JSON shapes the sidecar really prints.
 
 What these tests pin down:
 
-* apply asks for confirmation, always passes ``--yes --action move --limit`` and
-  never exceeds ``Preferences.max_moves`` or the plan's own move count;
+* apply asks for confirmation, passes ``--yes --action move`` and no ``--limit``:
+  the whole reviewed batch moves, whatever ``Preferences.max_moves`` says;
 * a successful apply shows the run id and closes the plan's gate for good;
 * a failed apply shows localized copy; a partial apply with a run id keeps undo
   discoverable and also closes the gate;
@@ -157,7 +157,7 @@ class FakeCli:
             raise result
         return result
 
-    def scan(self, days: int, *, config_path: Path | None = None) -> dict[str, Any]:
+    def scan(self, days: int = 0, *, config_path: Path | None = None) -> dict[str, Any]:
         self.calls.append(("scan", days, config_path))
         return self._answer(self.scan_result)
 
@@ -170,6 +170,7 @@ class FakeCli:
         mode: str,
         categories: list[str],
         *,
+        senders: int | None = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
         self.calls.append(("plan", mode, list(categories), config_path))
@@ -178,7 +179,7 @@ class FakeCli:
     def apply(
         self,
         plan_path: str,
-        limit: int,
+        limit: int | None = None,
         *,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
@@ -443,7 +444,7 @@ def test_apply_aside_a_confirmation_is_required(page, cli, qtbot, confirm):
     assert page.apply_button.isEnabled() is True
 
 
-def test_apply_passes_the_reviewed_plan_and_a_clamped_limit(
+def test_apply_passes_the_reviewed_plan_and_no_limit(
     page, cli, qtbot, services, confirm
 ):
     _ready_to_apply(page)
@@ -452,38 +453,39 @@ def test_apply_passes_the_reviewed_plan_and_a_clamped_limit(
     _wait(page, qtbot)
 
     assert cli.calls == [
-        ("apply", "plan.json", 5, services.config.config_path())
+        ("apply", "plan.json", None, services.config.config_path())
     ]
     assert page.review_checkbox.isChecked() is False
     assert page.review_checkbox.isEnabled() is False
     assert page.apply_button.isEnabled() is False
 
 
-def test_apply_never_exceeds_the_max_moves_policy(
+def test_apply_ignores_the_max_moves_policy_and_moves_the_whole_batch(
     page, cli, qtbot, services, settings_store, confirm
 ):
     settings_store.save(AppSettings(preferences=Preferences(max_moves=2)))
     _ready_to_apply(page)
 
-    page.apply(999)
+    page.apply()
     _wait(page, qtbot)
 
     assert cli.calls == [
-        ("apply", "plan.json", 2, services.config.config_path())
+        ("apply", "plan.json", None, services.config.config_path())
     ]
+    assert confirm["calls"][0][0][2] == services.translator.t("apply.confirm", count=5)
 
 
-def test_apply_without_a_limit_uses_the_policy_capped_by_the_plan(
+def test_apply_with_no_argument_moves_the_whole_plan_whatever_the_policy(
     page, cli, qtbot, services, settings_store, confirm
 ):
     settings_store.save(AppSettings(preferences=Preferences(max_moves=3)))
     _ready_to_apply(page)
 
-    page.apply(0)
+    page.apply()
     _wait(page, qtbot)
 
     assert cli.calls == [
-        ("apply", "plan.json", 3, services.config.config_path())
+        ("apply", "plan.json", None, services.config.config_path())
     ]
 
 
@@ -506,7 +508,7 @@ def test_a_successful_apply_shows_the_run_and_closes_the_gate_for_that_plan(
 
     # A second apply is impossible even if the box is forced back on.
     page.review_checkbox.setChecked(True)
-    page.apply(5)
+    page.apply()
     qtbot.wait(50)
 
     assert [call[0] for call in cli.calls] == ["apply"]
@@ -514,7 +516,7 @@ def test_a_successful_apply_shows_the_run_and_closes_the_gate_for_that_plan(
 
 def test_a_new_plan_reopens_the_gate_after_an_apply(page, qtbot, confirm):
     _ready_to_apply(page)
-    page.apply(5)
+    page.apply()
     _wait(page, qtbot)
 
     page.set_plan(_plan_result(PLAN_MOVES))
@@ -546,7 +548,7 @@ def test_a_failed_apply_without_a_run_shows_only_localized_copy(
     assert page.review_checkbox.isEnabled() is False
     assert page.apply_button.isEnabled() is False
 
-    page.apply(5)
+    page.apply()
     page.review_checkbox.setChecked(True)
     page.apply_button.click()
     qtbot.wait(50)
@@ -568,7 +570,7 @@ def test_an_apply_with_no_answer_closes_the_gate_and_blocks_a_second_try(
     assert page.review_checkbox.isEnabled() is False
     assert page.apply_button.isEnabled() is False
 
-    page.apply(5)
+    page.apply()
     page.review_checkbox.setChecked(True)
     page.apply_button.click()
     qtbot.wait(50)
@@ -595,7 +597,7 @@ def test_a_partial_apply_with_a_run_keeps_undo_discoverable_and_closes_the_gate(
     assert page.apply_button.isEnabled() is False
     assert page.undo_button.isEnabled() is True
 
-    page.apply(5)
+    page.apply()
     qtbot.wait(50)
 
     assert [call[0] for call in cli.calls] == ["apply"]

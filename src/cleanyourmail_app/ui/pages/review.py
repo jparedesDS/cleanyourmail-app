@@ -1,10 +1,17 @@
-"""The fourth wizard page: scan, report, plan, apply, journal and undo.
+"""The fourth wizard page: scan, report, plan, apply, check, journal and undo.
 
-The page is a *view* of the sidecar and a three-step sub-wizard. Only one step
-is visible at a time: scan, report and plan, in that order. A completed step
-keeps its result and Back returns to it without rebuilding anything. Plan cards
-name the destination, sender, subject and date of each action's own UIDs; a
-group without an action, or a protected group, is never rendered.
+The page is a *view* of the sidecar and a sub-wizard of six steps (scan,
+report, plan, check, unsubscribe, finish); this module builds the first four.
+Only one step is visible at a time. A completed step keeps its result and Back
+returns to it without rebuilding anything. The plan step shows one table row
+per sender of the batch, with why some mail stays, above the plan cards. Plan
+cards name the destination, sender, subject and date of each action's own
+UIDs; a group without an action, or a protected group, is never rendered.
+
+Mail is cleaned in batches of five senders. Apply moves the whole batch, then
+the Check step asks the person to look at the folders. Continue scans the
+whole inbox and ``status --json`` decides the next step, so the loop runs
+until the sidecar says there is nothing left to file.
 
 The page never implements IMAP, classification, planning, moves or undo; it
 asks ``CliClient`` for ``scan``, ``report``, ``plan``, ``apply``, ``journal``
@@ -14,8 +21,8 @@ sidecar touches a mailbox.
 
 Filing is the decisions the person made on the Preferences page: the plan call
 receives the stored ``categories`` and ``mode`` (``folders`` or ``archive``)
-verbatim, and apply's limit is clamped to ``max_moves`` and the plan's own move
-count, so the UI cannot exceed policy. The review checkbox is enabled only by a
+verbatim and asks for a batch of five senders; apply sends no limit, because
+the batch is the unit the person reviewed. The review checkbox is enabled only by a
 plan with at least one move; Apply follows that checkbox. A successful or
 partial apply closes that plan's gate for good, and only a new scan or plan
 reopens it.
@@ -56,14 +63,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cleanyourmail_app.domain.flow import BATCH_SENDERS, REVIEW_STEPS, review_step_for
 from cleanyourmail_app.domain.models import CATEGORIES, Preferences
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli_errors import error_code, message_key
+from cleanyourmail_app.ui.pages.review_steps import CheckStep, SenderTable
 from cleanyourmail_app.ui.style import set_dynamic_property
 
-#: The app has no scan-window preference; one year is the documented default.
-SCAN_DAYS = 365
+#: Scan the whole inbox, as the 2.0 sidecar does by default.
+SCAN_DAYS = 0
 
 #: How many sender groups the report shows, matching the CLI's own default.
 REPORT_TOP = 30
@@ -79,6 +88,7 @@ _RUNNING_KEYS = {
     "apply": "apply.running",
     "journal": "review.journal_loading",
     "undo": "review.undo.running",
+    "status": "review.scanning",
 }
 _ERROR_KEYS = {
     "scan": "errors.scan",
@@ -87,6 +97,7 @@ _ERROR_KEYS = {
     "apply": "errors.apply",
     "journal": "errors.journal",
     "undo": "errors.undo",
+    "status": "errors.scan",
 }
 
 #: Sidecar unsubscribe modes to catalog keys.
@@ -391,6 +402,13 @@ class ReviewPage(QWidget):
         self._report: dict[str, Any] | None = None
         self._plan: dict[str, Any] | None = None
         self._plan_path: str | None = None
+        self._rows: list[dict[str, Any]] = []
+        #: The last ``status --json`` payload this page followed.
+        self._status: Mapping[str, Any] | None = None
+        #: True from the first apply until the page is entered again: while it
+        #: is, a scan keeps the current step instead of going back to step 0.
+        self._loop_active = False
+        self._session_runs: list[dict[str, Any]] = []
         self._report_top = REPORT_TOP
         self._step = 0
         self._status_key: str | None = None
@@ -431,6 +449,8 @@ class ReviewPage(QWidget):
         self._journal_quiet = False
         self._close_journal_dialog()
         self._applied = False
+        self._loop_active = False
+        self._status = None
         self._set_status(None)
         self._set_error(None)
         self._reset_answers()
@@ -449,8 +469,17 @@ class ReviewPage(QWidget):
         return self._busy is not None
 
     def current_step(self) -> int:
-        """The visible step: 0 scan, 1 report, 2 plan."""
+        """The visible step, an index into ``REVIEW_STEPS``."""
         return self._step
+
+    def current_step_name(self) -> str:
+        """The visible step's name: ``REVIEW_STEPS[current_step()]``."""
+        return REVIEW_STEPS[self._step]
+
+    @property
+    def session_runs(self) -> list[dict[str, Any]]:
+        """Every batch applied in this session, oldest first."""
+        return self._session_runs
 
     @property
     def plan_path(self) -> str | None:
@@ -483,8 +512,8 @@ class ReviewPage(QWidget):
     # -- step navigation ----------------------------------------------------
 
     def show_step(self, index: int) -> None:
-        """Show one step; 0 scan, 1 report, 2 plan."""
-        index = max(0, min(2, int(index)))
+        """Show one step, by its index in ``REVIEW_STEPS``."""
+        index = max(0, min(self.step_stack.count() - 1, int(index)))
         changed = index != self._step
         self._step = index
         self.step_stack.setCurrentIndex(index)
@@ -512,13 +541,8 @@ class ReviewPage(QWidget):
 
     def _update_step_bar(self) -> None:
         t = self._translator.t
-        keys = (
-            "review.wizard.steps.scan",
-            "review.wizard.steps.report",
-            "review.wizard.steps.plan",
-        )
         for index, label in enumerate(self.wizard_step_labels):
-            text = t(keys[index])
+            text = t(f"review.wizard.steps.{REVIEW_STEPS[index]}")
             label.setText(text)
             active = index == self._step
             done = index < self._step
@@ -527,7 +551,7 @@ class ReviewPage(QWidget):
             label.setAccessibleName(
                 t("review.wizard.done_summary", summary=text)
                 if done
-                else t("review.wizard.step_of", current=index + 1, total=3)
+                else t("review.wizard.step_of", current=index + 1, total=len(REVIEW_STEPS))
             )
 
     # -- commands -----------------------------------------------------------
@@ -561,17 +585,17 @@ class ReviewPage(QWidget):
         return self._services.cli.plan(
             preferences.mode,
             preferences.categories,
+            senders=BATCH_SENDERS,
             config_path=self._services.config.config_path(),
         )
 
-    def apply(self, limit: int = 0) -> None:
-        """Apply the reviewed plan after confirmation.
+    def apply(self) -> None:
+        """Apply the whole reviewed batch after confirmation.
 
-        ``limit`` defaults to the stored ``max_moves`` and is then clamped to
-        the policy and to the plan's own move count. The button is only enabled
-        after the review checkbox; this method also refuses while busy, after
-        an apply, and without a move-bearing plan, so a stale call cannot run
-        the same plan twice.
+        No limit is sent: the batch of five senders is what the person
+        reviewed. The button is only enabled after the review checkbox; this
+        method also refuses while busy, after an apply, and without a
+        move-bearing plan, so a stale call cannot run the same plan twice.
         """
         if self._busy is not None or self._applied:
             return
@@ -580,17 +604,7 @@ class ReviewPage(QWidget):
         if not path or moves <= 0:
             return
 
-        preferences = self._settings.load().preferences
-        requested = (
-            limit
-            if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0
-            else preferences.max_moves
-        )
-        effective = min(requested, preferences.max_moves, moves)
-        if effective <= 0:
-            return
-
-        if not self._confirm_apply(effective):
+        if not self._confirm_apply(moves):
             return
         # The modal dialog can only be dismissed by the event loop, but keep
         # the guard here so a callback that starts another command wins.
@@ -601,14 +615,13 @@ class ReviewPage(QWidget):
         # a crash can leave messages moved with no result to parse. Close this
         # plan's gate now and reserve "apply" for a fresh scan or plan.
         self._applied = True
+        self._loop_active = True
         self._refresh_gate()
 
         config_path = self._services.config.config_path()
         self._start(
             "apply",
-            lambda: self._services.cli.apply(
-                path, effective, config_path=config_path
-            ),
+            lambda: self._services.cli.apply(path, config_path=config_path),
         )
 
     def _apply_clicked(self) -> None:
@@ -616,6 +629,31 @@ class ReviewPage(QWidget):
         if not self.review_checkbox.isChecked():
             return
         self.apply()
+
+    def _continue_from_check(self) -> None:
+        """Scan the whole inbox again; ``status`` then picks the next step."""
+        if self._busy is None:
+            self.start_scan(SCAN_DAYS)
+
+    def _undo_from_check(self) -> None:
+        self.undo(self._last_run or "")
+
+    def refresh_status(self) -> None:
+        """Ask ``status --json`` what comes next; a failure changes nothing."""
+        config_path = self._services.config.config_path()
+        self._start(
+            "status",
+            lambda: self._services.cli.status(config_path=config_path),
+            quiet=True,
+        )
+
+    def follow_status(self, payload: Mapping[str, Any]) -> None:
+        """Show the review step the sidecar's ``next_step`` points at."""
+        self._status = payload
+        name = review_step_for(str(payload.get("next_step") or ""))
+        if name in ("scan", "plan", "check"):
+            self.show_step(REVIEW_STEPS.index(name))
+        self._retranslate_plan_button()
 
     def _go_back(self) -> None:
         """Return to Preferences; applying is never implicit on page leave."""
@@ -709,7 +747,8 @@ class ReviewPage(QWidget):
                 # New headers make every old answer stale, including a plan
                 # whose UIDs the cache may have pruned. Re-plan before apply.
                 self._reset_answers()
-                self.show_step(0)
+                if not self._loop_active:
+                    self.show_step(0)
             elif action == "report":
                 # A report built from new headers invalidates the old plan.
                 self._clear_plan()
@@ -758,7 +797,8 @@ class ReviewPage(QWidget):
 
         self._refresh_actions()
         if not isinstance(result, Mapping) or result.get("ok") is False:
-            self._fail(action, result)
+            if action != "status":
+                self._fail(action, result)
             return
         try:
             if action == "scan":
@@ -773,6 +813,8 @@ class ReviewPage(QWidget):
                 self._journal_finished(result, quiet=quiet)
             elif action == "undo":
                 self._undo_finished(result)
+            elif action == "status":
+                self.follow_status(self._payload(result))
         except Exception:
             # A malformed payload is a failed command, not a page crash; the
             # person gets the same localized copy as any other failure.
@@ -793,7 +835,8 @@ class ReviewPage(QWidget):
             self._refresh_actions()
             return
         self._refresh_actions()
-        self._fail(action)
+        if action != "status":
+            self._fail(action)
 
     def _fail(self, action: str, result: object = None) -> None:
         """Drop the failed answer and show localized copy, never raw output."""
@@ -836,6 +879,7 @@ class ReviewPage(QWidget):
         # v1.2.2 exits non-zero when `failures` is non-empty, so an ok=True
         # payload is a complete run; partial runs take `_apply_partial`.
         self._mark_applied(run)
+        self._record_batch(run, moved)
         self._set_status(
             "apply.done",
             extra=("apply.id", {"run": run}),
@@ -850,6 +894,7 @@ class ReviewPage(QWidget):
         if not isinstance(run, str) or not run:
             raise ValueError("partial apply result needs a run id")
         self._mark_applied(run)
+        self._record_batch(run, self._int(payload.get("moved")))
         # The run is real and undoable, but it stopped early: show both facts
         # and never pass the sidecar's raw error text through.
         self._set_status(
@@ -858,6 +903,22 @@ class ReviewPage(QWidget):
         )
         self._set_error("apply.partial")
         self._sync_feedback()
+
+    def _record_batch(self, run: str, moved: int) -> None:
+        """Remember the batch for the session and show the Check step."""
+        folders: list[str] = []
+        for row in self._rows:
+            dest = str(row.get("dest") or "")
+            if dest and dest not in folders:
+                folders.append(dest)
+        if not folders:
+            for action in (self._plan or {}).get("actions") or []:
+                dest = str(action.get("dest") or "") if isinstance(action, Mapping) else ""
+                if dest and dest not in folders:
+                    folders.append(dest)
+        self._session_runs.append({"run": run, "moved": moved, "folders": folders})
+        self.check_step.set_batch(folders, moved)
+        self.show_step(REVIEW_STEPS.index("check"))
 
     def _mark_applied(self, run: str) -> None:
         """Close this plan's gate permanently and remember the run to undo."""
@@ -990,9 +1051,15 @@ class ReviewPage(QWidget):
         # A fresh scan invalidates the old report and plan.
         self._clear_report()
         self._clear_plan()
-        self.show_step(0)
         self._set_error(None)
         self._set_status("review.scan_done" if total else "review.scan_empty")
+        if self._loop_active:
+            # Inside the batch loop the sidecar decides where to go next.
+            self._refresh_actions()
+            self._sync_feedback()
+            self.refresh_status()
+            return
+        self.show_step(0)
         self._refresh_actions()
         self._sync_feedback()
 
@@ -1035,6 +1102,12 @@ class ReviewPage(QWidget):
         payload = self._payload(result)
         path = payload.get("path")
         self._plan_path = str(path) if isinstance(path, str) else None
+        rows = payload.get("rows")
+        self._rows = (
+            [dict(row) for row in rows if isinstance(row, Mapping)]
+            if isinstance(rows, list)
+            else []
+        )
         nested = payload.get("plan")
         if isinstance(nested, Mapping):
             payload = dict(nested)
@@ -1050,6 +1123,8 @@ class ReviewPage(QWidget):
         )
         self._refresh_actions()
         self._sync_feedback()
+        if self._loop_active and not self.plan_move_count():
+            self.refresh_status()
 
     @staticmethod
     def _payload(result: object) -> dict[str, Any]:
@@ -1144,6 +1219,8 @@ class ReviewPage(QWidget):
         return card
 
     def _render_plan(self) -> None:
+        self.sender_table.set_rows(self._rows, self._translator)
+        self.sender_table.setVisible(bool(self._rows))
         self._clear_layout(self.plan_cards_layout)
         rows = self._plan_rows()
         for row in rows:
@@ -1447,7 +1524,10 @@ class ReviewPage(QWidget):
     def _clear_plan(self) -> None:
         self._plan = None
         self._plan_path = None
+        self._rows = []
         self._applied = False
+        self.sender_table.setRowCount(0)
+        self.sender_table.setVisible(False)
         self._clear_layout(self.plan_cards_layout)
         self.plan_summary_label.setText("")
         self.plan_note.setVisible(False)
@@ -1463,15 +1543,8 @@ class ReviewPage(QWidget):
         self._refresh_gate()
 
     def _apply_count(self) -> int:
-        """The move count shown in the Apply label, after the policy clamp."""
-        moves = self.plan_move_count()
-        if moves <= 0:
-            return 0
-        try:
-            maximum = self._settings.load().preferences.max_moves
-        except (OSError, ValueError, TypeError):
-            return moves
-        return min(moves, maximum)
+        """The move count shown in the Apply label: the whole batch."""
+        return max(0, self.plan_move_count())
 
     def _refresh_gate(self) -> None:
         moves = self.plan_move_count()
@@ -1509,6 +1582,8 @@ class ReviewPage(QWidget):
         ):
             button.setEnabled(not busy)
         self.undo_button.setEnabled(not busy and self._last_run is not None)
+        self.check_step.continue_button.setEnabled(not busy)
+        self.check_step.undo_button.setEnabled(not busy and self._last_run is not None)
         self._refresh_gate()
         if self._journal_dialog is not None:
             self._journal_dialog.set_busy(busy)
@@ -1585,7 +1660,7 @@ class ReviewPage(QWidget):
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(8)
         self.wizard_step_labels: list[QLabel] = []
-        for index in range(3):
+        for index in range(len(REVIEW_STEPS)):
             if index:
                 dot = QLabel("·", self.step_bar)
                 dot.setObjectName("muted")
@@ -1613,6 +1688,10 @@ class ReviewPage(QWidget):
         self.step_stack.addWidget(self.scan_step)
         self.step_stack.addWidget(self.report_step)
         self.step_stack.addWidget(self.plan_step)
+        self.check_step = CheckStep(self._translator, self.step_stack)
+        self.check_step.continueRequested.connect(self._continue_from_check)
+        self.check_step.undoRequested.connect(self._undo_from_check)
+        self.step_stack.addWidget(self.check_step)
 
         self.undo_button = QPushButton(self)
         self.undo_button.setObjectName("secondary")
@@ -1822,12 +1901,15 @@ class ReviewPage(QWidget):
         self.plan_summary_label = self._wrapped_label(self.plan_result, "", "muted")
         self.plan_note = self._wrapped_label(self.plan_result, "", "muted")
         self.plan_note.setVisible(False)
+        self.sender_table = SenderTable(self.plan_result)
+        self.sender_table.setVisible(False)
         self.plan_cards = QWidget(self.plan_result)
         self.plan_cards_layout = QVBoxLayout(self.plan_cards)
         self.plan_cards_layout.setContentsMargins(0, 0, 0, 0)
         self.plan_cards_layout.setSpacing(8)
 
         result_layout.addWidget(self.plan_summary_label)
+        result_layout.addWidget(self.sender_table)
         result_layout.addWidget(self.plan_cards)
         result_layout.addWidget(self.plan_note)
         self.plan_result.setVisible(False)
@@ -1945,7 +2027,7 @@ class ReviewPage(QWidget):
         self.plan_body_label.setText(t("review.wizard.plan.body"))
         self.scan_button.setText(t("review.wizard.scan.action"))
         self.report_button.setText(t("review.wizard.report.action"))
-        self.plan_button.setText(t("review.wizard.plan.action"))
+        self._retranslate_plan_button()
         self.scan_continue_button.setText(t("review.wizard.scan.continue"))
         self.report_continue_button.setText(t("review.wizard.report.continue"))
         self.step_back_button.setText(t("review.wizard.back"))
@@ -2004,9 +2086,19 @@ class ReviewPage(QWidget):
             self._render_plan()
         else:
             self._refresh_gate()
+        self.check_step.retranslate()
         if self._journal_dialog is not None:
             self._journal_dialog.retranslate()
         self._sync_feedback()
+
+    def _retranslate_plan_button(self) -> None:
+        """The plan button asks for the next batch once the sidecar says so."""
+        next_batch = (
+            self._status is not None and self._status.get("next_step") == "next_batch"
+        )
+        self.plan_button.setText(
+            self._translator.t("review.batch.next" if next_batch else "review.wizard.plan.action")
+        )
 
     def _category_label(self, category: str) -> str:
         if not category:
