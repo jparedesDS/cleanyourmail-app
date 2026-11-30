@@ -112,11 +112,16 @@ _GUID = re.compile(
 )
 
 
+_QUOTED_GUID = re.compile("`(" + _GUID.pattern + ")`")
+
+
 def consent_client_id(source: object) -> str:
     """The application ID in a consent failure, or ``""`` when there is none.
 
-    It is the only fragment of sidecar text the app ever shows: a GUID matched
-    in ``data["error"]`` or ``stderr``, never the surrounding message.
+    It is the only fragment of sidecar text the app ever shows. The CLI wraps
+    the application ID in backticks, so that wins; Microsoft's own text may
+    carry Trace or Correlation IDs earlier, so without backticks the last GUID
+    is used. Never the surrounding message.
     """
     if not isinstance(source, dict):
         return ""
@@ -126,9 +131,14 @@ def consent_client_id(source: object) -> str:
         source.get("stderr"),
     ]
     for text in texts:
-        match = _GUID.search(text) if isinstance(text, str) else None
-        if match:
-            return match.group(0)
+        if not isinstance(text, str):
+            continue
+        quoted = _QUOTED_GUID.findall(text)
+        if quoted:
+            return quoted[-1]
+        found = _GUID.findall(text)
+        if found:
+            return found[-1]
     return ""
 
 

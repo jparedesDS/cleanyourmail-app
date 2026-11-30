@@ -856,6 +856,26 @@ def test_the_consent_client_id_is_read_from_the_cli_message():
     assert consent_client_id("not a result") == ""
 
 
+def test_the_quoted_client_id_wins_over_trace_and_correlation_ids():
+    trace = "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb"
+    corr = "cccccccc-4444-5555-6666-dddddddddddd"
+    message = (
+        f"AADSTS65001: not consented. Trace ID: {trace} Correlation ID: {corr}. "
+        f"Forward this: approve the app with ID `{CLIENT_ID}` and the permissions."
+    )
+
+    result = {"data": {"error": message, "code": "consent_blocked"}}
+
+    assert consent_client_id(result) == CLIENT_ID
+
+
+def test_without_backticks_the_last_guid_is_the_client_id():
+    first = "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb"
+    message = f"Trace ID: {first} then the app with ID {CLIENT_ID}"
+
+    assert consent_client_id({"stderr": message}) == CLIENT_ID
+
+
 def test_start_failure_carries_the_client_id(cli: FakeCli):
     cli.run = lambda *a, **k: dict(CONSENT_RESULT)  # type: ignore[method-assign]
 
