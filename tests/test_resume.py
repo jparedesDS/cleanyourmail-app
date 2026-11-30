@@ -229,3 +229,40 @@ def test_resumed_check_step_after_an_undone_run_cannot_undo_it_again(window_fact
     review = window.review_page
     assert review.last_run is None
     assert not review.check_step.undo_button.isEnabled()
+
+
+OUTLOOK = AppSettings(provider="outlook", email="me@hotmail.com")
+
+
+def _graph(next_step: str, secret: str):
+    return _ok(next_step, transport="graph", account="me@hotmail.com", secret=secret,
+               last_scan=None, messages_cached=0)
+
+
+def test_a_stored_sign_in_without_a_passed_doctor_runs_doctor_and_continues(
+    window_factory, qtbot
+):
+    """L1: secret ok but no doctor yet -> run doctor, then go on by itself."""
+    window, cli = window_factory(OUTLOOK, _graph("doctor", "ok"))
+    qtbot.waitUntil(lambda: window.current_page_key() == "preferences", timeout=5000)
+    assert [c[1] for c in cli.calls if c[0] == "run"] == [["doctor"]]
+    assert not [c for c in cli.calls if c[0] in ("apply", "scan", "plan")]
+
+
+def test_a_failed_resumed_doctor_stays_on_connect(window_factory, qtbot):
+    window, cli = window_factory(
+        OUTLOOK, _graph("doctor", "ok"),
+        run=result(cli2.error("auth_failed", "x"), ok=False, exit_code=2, code="auth_failed"),
+    )
+    qtbot.waitUntil(lambda: any(c[0] == "run" for c in cli.calls), timeout=5000)
+    qtbot.waitUntil(lambda: not window.connect_page._doctor_running, timeout=5000)
+    assert window.current_page_key() == "connect"
+    assert window.connect_page.error_label.isVisibleTo(window.connect_page)
+
+
+def test_a_missing_sign_in_asks_to_connect_again(window_factory, qtbot):
+    """L1: no usable token (secret missing) -> the Connect page asks; no doctor."""
+    window, cli = window_factory(OUTLOOK, _graph("connect", "missing"))
+    qtbot.wait(100)
+    assert window.current_page_key() == "connect"
+    assert not [c for c in cli.calls if c[0] == "run"]

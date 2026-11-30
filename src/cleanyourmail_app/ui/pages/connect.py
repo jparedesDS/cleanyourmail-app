@@ -320,6 +320,36 @@ class ConnectPage(QWidget):
         self._clear_device_code()
         self._clear_feedback()
 
+    def resume_doctor(self) -> bool:
+        """Test a stored connection without asking for it again.
+
+        The shell calls this when ``status --json`` says ``doctor``: the
+        secret or Microsoft sign-in is already stored, but no connection test
+        has passed yet. It runs the same ``doctor`` as after a sign-in, so a
+        pass advances by itself and a failure shows the usual error with the
+        normal sign-in controls. Returns whether the test started.
+        """
+        provider = self._provider
+        if provider is None or self._doctor_running or self._outlook_running:
+            return False
+        config_path = self._services.config.config_path()
+        if not config_path.is_file():
+            return False
+
+        self._clear_feedback()
+        self._doctor_running = True
+        self._refresh_state()
+        try:
+            self._services.cli.verify_version()
+        except CliVersionMismatch:
+            self._fail("errors.cli_version")
+            return False
+        except CliError:
+            self._fail("errors.cli_failed")
+            return False
+        self._start_doctor(config_path)
+        return True
+
     def reenter(self) -> None:
         """Reopen the page without leaving a completed Outlook flow dead.
 

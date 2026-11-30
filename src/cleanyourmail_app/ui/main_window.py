@@ -375,6 +375,12 @@ class MainWindow(QMainWindow):
         page = page_for(next_step) if isinstance(next_step, str) else None
         if page == "connect":
             self._on_continue(saved.provider, saved.email)
+            if next_step == "doctor" and data.get("secret") == "ok":
+                # The secret or sign-in is stored; only the connection test is
+                # missing. Run it instead of asking to sign in again.
+                resume_doctor = getattr(self.pages.get("connect"), "resume_doctor", None)
+                if callable(resume_doctor):
+                    resume_doctor()
         elif page == "review" and "review" in self.pages:
             self.show_page("review")
             self.review_page.resume(next_step, data)
