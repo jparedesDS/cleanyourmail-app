@@ -1,9 +1,10 @@
 """The fourth wizard page: scan, report, plan, apply, check, journal and undo.
 
 The page is a *view* of the sidecar and a sub-wizard of six steps (scan,
-report, plan, check, unsubscribe, finish); this module builds the first four.
-Only one step is visible at a time. A completed step keeps its result and Back
-returns to it without rebuilding anything. The plan step shows one table row
+report, plan, check, unsubscribe, finish). This module builds scan, report and
+plan; ``review_steps`` holds the Check, Unsubscribe and Finish widgets. Only one
+step is visible at a time. A completed step keeps its result and Back returns
+to it without rebuilding anything. The plan step shows one table row
 per sender of the batch, with why some mail stays, above the plan cards. Plan
 cards name the destination, sender, subject and date of each action's own
 UIDs; a group without an action, or a protected group, is never rendered.
@@ -11,13 +12,15 @@ UIDs; a group without an action, or a protected group, is never rendered.
 Mail is cleaned in batches of five senders. Apply moves the whole batch, then
 the Check step asks the person to look at the folders. Continue scans the
 whole inbox and ``status --json`` decides the next step, so the loop runs
-until the sidecar says there is nothing left to file.
+until the sidecar says there is nothing left to file. A plan with nothing to
+move asks ``status`` too, so it leads to Unsubscribe, the next batch or Finish.
+Finish can scan for new mail; that scan leads to a new plan to review.
 
 The page never implements IMAP, classification, planning, moves or undo; it
-asks ``CliClient`` for ``scan``, ``report``, ``plan``, ``apply``, ``journal``
-and ``undo`` in worker threads and renders the JSON. No mailbox change happens
-before the person reviews the plan and confirms the apply dialog, and only the
-sidecar touches a mailbox.
+asks ``CliClient`` for ``scan``, ``report``, ``plan``, ``apply``, ``status``,
+``unsubscribe``, ``rules``, ``journal`` and ``undo`` in worker threads and
+renders the JSON. No mailbox change happens before the person reviews the plan
+and confirms the apply dialog, and only the sidecar touches a mailbox.
 
 Filing is the decisions the person made on the Preferences page: the plan call
 receives the stored ``categories`` and ``mode`` (``folders`` or ``archive``)
@@ -29,8 +32,9 @@ reopens it.
 
 The journal is a modal list of recent runs. Undo always asks for confirmation
 and passes the full run id the sidecar printed; it never guesses. Apply never
-unsubscribes: ``--action move`` is explicit in the typed helper and unsubscribe
-stays a separate future action.
+unsubscribes: ``--action move`` is explicit in the typed helper. Unsubscribe is
+its own step: a dry run first, then only the checked requests, and only after
+an explicit Yes; "No, thanks" sends nothing.
 
 Language is a window-level concern: payloads are kept so ``retranslate`` can
 re-render category names, unsubscribe modes, status counts and the journal in
