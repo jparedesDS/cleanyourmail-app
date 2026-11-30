@@ -34,25 +34,26 @@ Kein Browser, kein lokaler Server, kein Konto, keine Telemetrie, kein Zugriff au
 keine endgültige Löschung. Die App kontaktiert selbst nur den öffentlichen GitHub-Release-Feed (für
 Updates) und den Feedback-Worker (erst nach **Senden** und Zustimmung).
 
-> **Status:** `0.6.1` ist die aktuelle Early-MVP-Version für Windows. Sie ergänzt automatische
-> Updates: Die installierte App prüft den öffentlichen GitHub-Release, verifiziert den SHA-256 des
-> Installers und installiert nach einer Bestätigung. Der Installer bündelt die eingefrorene
-> CleanYourMail-CLI `1.3.0` als Sidecar. Gmail ist validiert; Outlook hängt vom Zustimmungsmodell von
-> Microsoft ab. Siehe [Provider-Status](#provider-status).
+> **Status:** `0.7.0` ist die aktuelle Early-MVP-Version für Windows. Sie bündelt die eingefrorene
+> CleanYourMail-CLI `2.0.1` als Sidecar und durchsucht das gesamte Postfach ohne 365-Tage-Limit, in
+> Stapeln der 5 größten Absender. Die automatischen Updates bleiben: Die installierte App prüft den
+> öffentlichen GitHub-Release, verifiziert den SHA-256 des Installers und installiert nach einer
+> Bestätigung. Gmail funktioniert; Outlook.com und Hotmail funktionieren über Microsoft Graph;
+> Microsoft 365 ist an Bedingungen geknüpft. Siehe [Provider-Status](#provider-status).
 
 ## Download
 
-[CleanYourMail app 0.6.1 für Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
-ist ein Installer pro Benutzer, der die festgeschriebene CleanYourMail-CLI `1.3.0` als Sidecar
+[CleanYourMail app 0.7.0 für Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
+ist ein Installer pro Benutzer, der die festgeschriebene CleanYourMail-CLI `2.0.1` als Sidecar
 bündelt und keine Administratorrechte benötigt.
 
-Der Installer 0.6.1 ist nicht code-signiert. Windows SmartScreen zeigt beim ersten Start
+Der Installer 0.7.0 ist nicht code-signiert. Windows SmartScreen zeigt beim ersten Start
 möglicherweise eine Warnung wegen eines unbekannten Herausgebers: Wähle **Weitere Informationen** und
 dann **Trotzdem ausführen**, und vergleiche die mit dem Release veröffentlichte SHA-256 mit
-`CleanYourMail-Setup-0.6.1.exe`:
+`CleanYourMail-Setup-0.7.0.exe`:
 
 ```powershell
-Get-FileHash .\CleanYourMail-Setup-0.6.1.exe -Algorithm SHA256
+Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
 ```
 
 Das Release veröffentlicht außerdem eine `.sha256`-Datei im Format `HASH  filename`.
@@ -80,16 +81,17 @@ App geöffnet und das Banner bietet **Open GitHub** an. Startet der Installer, s
 öffnet der Helfer die alte App wieder; es gibt kein gespeichertes Fehlerbanner, daher kannst du über
 **Updates** erneut versuchen oder die Release-Seite manuell öffnen.
 
-Der Installer 0.6.1 ist nicht code-signiert, daher kann SmartScreen während des Updates warnen, genau
+Der Installer 0.7.0 ist nicht code-signiert, daher kann SmartScreen während des Updates warnen, genau
 wie beim manuellen Start: Wähle **Weitere Informationen** und dann **Trotzdem ausführen**. Der
 SHA-256 belegt die Unversehrtheit des Downloads, nicht den Herausgeber; Code-Signierung ist der
 nächste Sicherheitsschritt. Ist die automatische Installation nicht verfügbar (z. B. beim Start aus
 dem Quellcode), bietet derselbe Ablauf die Release-Seite für eine manuelle Installation an.
 
-Gmail funktioniert mit einem App-Passwort und der Bestätigung in zwei Schritten. Outlook /
-Microsoft 365 funktioniert nicht per Klick: Microsoft 365 benötigt die Zustimmung des
-Tenant-Administrators, und persönliche Outlook.com-Konten benötigen einen verifizierten Herausgeber.
-macOS und Linux sind für 0.6.1 nicht vorgesehen.
+Gmail funktioniert mit einem App-Passwort und der Bestätigung in zwei Schritten. Outlook.com und
+Hotmail funktionieren über die Microsoft-Anmeldung (Microsoft Graph). Microsoft-365-Konten für
+Arbeit oder Schule können funktionieren, wenn deine Organisation es erlaubt. Wenn nicht, zeigt die
+App eine Nachricht, die du an deine IT-Administration weiterleiten kannst. macOS und Linux sind für
+0.7.0 nicht vorgesehen.
 
 ## Warum diese App
 
@@ -124,7 +126,7 @@ Sicherheitsmodell und einen Satz von Regeln gibt.
 
 - Windows 10/11 x64 für den Installer.
 - Python **3.12+** nur zum Ausführen aus dem Quellcode.
-- Das CleanYourMail-CLI-Sidecar `1.3.0`. Der Installer bündelt es; für die Entwicklung setzt du
+- Das CleanYourMail-CLI-Sidecar `2.0.1`. Der Installer bündelt es; für die Entwicklung setzt du
   `CYM_CLI` auf eine gebaute `cym-cli.exe` mit demselben JSON-Vertrag. Die App führt `mail.py` nicht
   direkt aus.
 
@@ -137,7 +139,7 @@ python -m pip install -e ".[dev]"
 python -m cleanyourmail_app --version
 ```
 
-`python -m cleanyourmail_app --version` gibt `CleanYourMail app 0.6.1` aus.
+`python -m cleanyourmail_app --version` gibt `CleanYourMail app 0.7.0` aus.
 
 Führe die Tests aus:
 
@@ -152,14 +154,30 @@ Zugangsdaten oder Netzwerkzugriff.
 
 1. **Willkommen / Anbieter.** Gmail, Outlook / Microsoft 365, Yahoo, iCloud, Fastmail, Proton Bridge
    oder benutzerdefiniertes IMAP, dazu die E-Mail-Adresse.
-2. **Verbinden.** Ein geführter App-Passwort-Ablauf für Gmail, ein Gerätecode-Ablauf für Outlook und
-   anbieterspezifische Hilfe zum App-Passwort für die übrigen. Das normale Passwort wird nie
-   abgefragt.
+2. **Verbinden.** Ein geführter App-Passwort-Ablauf für Gmail, die Microsoft-Anmeldung (Graph) für
+   Outlook.com, Hotmail und Microsoft 365 und anbieterspezifische Hilfe zum App-Passwort für die
+   übrigen. Das normale Passwort wird nie abgefragt.
 3. **Einstellungen.** Kategorien zum Aufräumen, Ordner oder Archiv, Schutzoptionen, Limits und
-   Sprache.
-4. **Prüfen und aufräumen.** Scan, Bericht, Plan, verbindliche Prüfung, Anwenden mit Limit und das
-   Undo-Journal. Die Abmelde-Spalte des Plans dient nur zur Information: Dieser Build sendet nie
-   Abmeldeanfragen, und Anwenden wird immer mit `--action move` ausgeführt.
+   Sprache. Die Standardlimits folgen CLI 2.0: 500 Verschiebungen und 200 pro Gruppe. Die
+   Ordnernamen folgen der Sprache der App.
+4. **Prüfen und aufräumen, in Stapeln.** Jeder Stapel besteht aus den 5 größten Absendern. Eine
+   Tabelle pro Absender zeigt, was verschoben wird, was bleibt und warum. Nach einer Bestätigung
+   wird der ganze Stapel angewendet. Der Scan umfasst das gesamte Postfach.
+5. **Kontrollieren.** Sieh dir deine Ordner an und mache dann weiter oder mache diesen Stapel
+   rückgängig. **Weiter mit dem nächsten Stapel** wiederholt die Schritte 4 und 5, bis nichts mehr
+   übrig ist.
+6. **Abmelden.** Wird nach jedem geprüften Stapel angeboten. Zuerst kommt ein Testlauf, der warnt,
+   dass sich eine Abmeldung nicht rückgängig machen lässt. Das Senden ist optional und wird vorher
+   bestätigt; **Nein, danke** überspringt es. Manuelle Links werden nur als Text angezeigt. Bei
+   Outlook (Graph) ist die Abmeldung per E-Mail deaktiviert.
+7. **Abschließen.** Regeln für neue Mails: ein Gmail-XML-Export oder eine Sieve-Datei (Fastmail,
+   Proton, benutzerdefiniert); für Outlook, Yahoo und iCloud gibt es manuelle Schritte. Der
+   Abschluss zeigt eine Rückgängig-Zeile pro Stapel und erinnert dich daran, das App-Passwort oder
+   den Microsoft-Zugriff zu entfernen.
+
+Beim erneuten Start setzt die App anhand von `status --json` der CLI am richtigen Schritt fort.
+CLI-Fehler erscheinen als verständliche Meldungen auf Englisch oder Spanisch. Bei Microsoft 365
+zeigt ein Zustimmungs-Block eine Nachricht zum Weiterleiten an die IT, mit der App-ID.
 
 ## Feedback
 
@@ -190,13 +208,16 @@ Update-Prüfung.
 
 | Anbieter | Weg in der App | Status |
 |---|---|---|
-| Gmail | App-Passwort + 2FA | bestanden, mit CLI 1.3.0 validiert |
-| Outlook / Microsoft 365 | Gerätecode | teilweise: Microsoft 365 benötigt die Zustimmung des Tenant-Administrators; persönliche Outlook.com-Konten benötigen einen verifizierten Herausgeber |
-| Yahoo, iCloud, Fastmail | App-Passwort | dokumentiert, nicht per Smoke-Test geprüft |
+| Gmail | App-Passwort + 2FA | bestanden, mit CLI 2.0.1 validiert |
+| Outlook.com / Hotmail | Microsoft-Anmeldung (Graph) | funktioniert; Abmeldung per E-Mail ist deaktiviert |
+| Microsoft 365 | Microsoft-Anmeldung (Graph) | bedingt: kann funktionieren, wenn deine Organisation es erlaubt; nicht live validiert |
+| Yahoo, iCloud | App-Passwort | dokumentiert, nicht live validiert |
+| Fastmail | App-Passwort | dokumentiert, nicht per Smoke-Test geprüft |
 | Proton Bridge | Bridge-Passwort | dokumentiert, nicht per Smoke-Test geprüft |
 | Benutzerdefiniertes IMAP | Host; fester Port 993 mit TLS | dokumentiert, nicht per Smoke-Test geprüft |
 
-Die App meldet diese Zustände ehrlich. Sie behauptet nicht, Outlook funktioniere per Klick.
+Die App meldet diese Zustände ehrlich. Sie behauptet nicht, Microsoft 365, Yahoo oder iCloud seien
+validiert.
 
 ## Sicherheitsmodell
 
@@ -205,7 +226,7 @@ Die App meldet diese Zustände ehrlich. Sie behauptet nicht, Outlook funktionier
   GitHub-Release-Abfrage (nur Version und IP; höchstens alle sechs Stunden oder über **Updates**) und
   den Feedback-POST nach Senden und Zustimmung. Der Mail-Netzzugriff gehört zum Sidecar.
 - **Verifizierte Updates.** Der Installer wird per HTTPS aus dem GitHub-Release geladen, gegen den
-  veröffentlichten SHA-256 geprüft und erst nach einer Bestätigung ausgeführt. Der Installer 0.6.1
+  veröffentlichten SHA-256 geprüft und erst nach einer Bestätigung ausgeführt. Der Installer 0.7.0
   ist nicht code-signiert, daher kann SmartScreen warnen; der SHA-256 belegt Integrität, nicht den
   Herausgeber.
 - **Nur CLI.** Die App kann keine Fähigkeiten hinzufügen, die die CLI nicht hat.
@@ -215,8 +236,9 @@ Die App meldet diese Zustände ehrlich. Sie behauptet nicht, Outlook funktionier
   Fehlerdialoge oder Testausgaben.
 - **Prüfung zuerst.** Keine Schreibaktion ohne geprüften Plan; Rückgängig bleibt einen Klick entfernt.
 - **Keine endgültige Löschung.** Verschiebungen und Archivierungen sind umkehrbar.
-- **Keine Abmeldung in 0.6.1.** Der Plan kann Abmeldemodi anzeigen, aber Anwenden verschiebt nur
-  Nachrichten.
+- **Die Abmeldung ist optional und wird bestätigt.** Nach einem geprüften Stapel macht die App
+  zuerst einen Testlauf und warnt, dass sich die Abmeldung nicht rückgängig machen lässt. Ohne deine
+  Bestätigung wird nichts gesendet, und **Nein, danke** überspringt sie.
 - **Englisch und Spanisch gleichberechtigt.** Jeder Text liegt in `i18n/*.json`.
 
 Wie du eine Sicherheitslücke meldest, steht in [SECURITY.md](SECURITY.md).

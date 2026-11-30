@@ -20,7 +20,7 @@
                v
 ┌──────────────────────────────┐
 │ frozen cym-cli.exe           │
-│ CleanYourMail 1.3.0 sidecar  │
+│ CleanYourMail 2.0.1 sidecar  │
 └──────────────┬───────────────┘
                │ IMAP / SMTP
                v
@@ -29,7 +29,7 @@
 └──────────────────────────────┘
 ```
 
-The app does not speak IMAP, plan moves, write the journal or unsubscribe. The CLI does. The app is
+The app does not speak IMAP, plan moves, write the journal or send unsubscribe requests. The CLI does; the app only asks for a dry run first and for one confirmation before the CLI sends anything. The app is
 a native view and a process wrapper around the frozen sidecar.
 
 ## Components
@@ -38,7 +38,7 @@ a native view and a process wrapper around the frozen sidecar.
 |---|---|
 | `src/cleanyourmail_app/__main__.py` | `python -m cleanyourmail_app`; prints `--version` before importing Qt. |
 | `src/cleanyourmail_app/app.py` | Builds `QApplication`, the translator, `SettingsStore`, `AppServices` and `MainWindow`. |
-| `src/cleanyourmail_app/version.py` | Single source of the app version (`0.6.1`). |
+| `src/cleanyourmail_app/version.py` | Single source of the app version (`0.7.0`). |
 | `src/cleanyourmail_app/ui/main_window.py` | Window chrome, progress rail, page stack, navigation, header language switch, the Feedback button and the Updates button/banner. |
 | `src/cleanyourmail_app/ui/pages/provider.py` | Seven provider cards, email validation, account handoff. |
 | `src/cleanyourmail_app/ui/pages/connect.py` | App-password save, doctor, custom host, Outlook device-code UI, Cancel and sensitive-state clearing. |
@@ -94,7 +94,7 @@ The trade-off is that fine-grained progress is not streamed yet. A future sideca
 ## Request flow
 
 1. The provider page saves the account in `SettingsStore` and hands provider/email to Connect.
-2. Connect calls `CliClient.verify_version()`; a build other than `CleanYourMail 1.3.0` is refused.
+2. Connect calls `CliClient.verify_version()`; a build other than `CleanYourMail 2.0.1` is refused.
 3. Connect calls `ConfigService.ensure()`. An existing config for another email or IMAP host raises
    `ConfigMismatchError`; the app asks before running `init --force`.
 4. The app writes the app password to `ConfigService.password_file()` — the path the CLI config
@@ -177,7 +177,7 @@ Startup timer / Updates button
   `%SystemRoot%\System32` tools, fails closed when `tasklist`/`find` cannot report, and writes a
   start marker so the app only quits after the helper is known to be running. It leaves the
   installer for diagnosis if the install fails.
-- The installer is unsigned in 0.6.1. SHA-256 is integrity, not publisher authentication; code
+- The installer is unsigned in 0.7.0. SHA-256 is integrity, not publisher authentication; code
   signing is the next security step, and Windows SmartScreen may warn.
 - The automatic check never installs anything. Only **Install update** plus the confirmation starts
   the download and verification; the helper runs only after both succeed. A failed check is silent

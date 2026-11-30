@@ -33,31 +33,33 @@ No browser, no local server, no account, no telemetry, no bodies, no permanent d
 itself only calls the public GitHub release feed (for updates) and the feedback Worker (only after
 you press Send and accept the consent line).
 
-> **Status:** `0.6.1` is the current Windows early-MVP release. It adds automatic updates: the
-> installed app checks the public GitHub release, verifies the installer's SHA-256 and installs it
-> after one confirmation. The installer bundles the frozen CleanYourMail CLI `1.3.0` sidecar. Gmail
-> is validated; Outlook depends on Microsoft's consent model. See
+> **Status:** `0.7.0` is the current Windows early-MVP release. It bundles the frozen CleanYourMail
+> CLI `2.0.1` sidecar and scans the whole inbox, with no 365-day limit, in batches of the 5 largest
+> senders. Automatic updates stay: the installed app checks the public GitHub release, verifies the
+> installer's SHA-256 and installs it after one confirmation. Gmail works; Outlook.com and Hotmail
+> work through Microsoft Graph; Microsoft 365 is conditional. See
 > [Provider status](#provider-status).
 
 ## Download
 
-[CleanYourMail app 0.6.1 for Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
-is a per-user installer that bundles the pinned CleanYourMail CLI `1.3.0` sidecar and needs no
+[CleanYourMail app 0.7.0 for Windows 10/11 x64](https://github.com/jparedesDS/cleanyourmail-app/releases/latest)
+is a per-user installer that bundles the pinned CleanYourMail CLI `2.0.1` sidecar and needs no
 administrator rights.
 
-The 0.6.1 installer is not code-signed. Windows SmartScreen may show an "Unknown publisher"
+The 0.7.0 installer is not code-signed. Windows SmartScreen may show an "Unknown publisher"
 warning on first launch: choose **More info**, then **Run anyway**, and compare the SHA-256
-published with the release against `CleanYourMail-Setup-0.6.1.exe`:
+published with the release against `CleanYourMail-Setup-0.7.0.exe`:
 
 ```powershell
-Get-FileHash .\CleanYourMail-Setup-0.6.1.exe -Algorithm SHA256
+Get-FileHash .\CleanYourMail-Setup-0.7.0.exe -Algorithm SHA256
 ```
 
 The release also publishes a `.sha256` file in `HASH  filename` format.
 
-Gmail works with an App Password and 2-Step Verification. Outlook / Microsoft 365 does not work
-one-click: Microsoft 365 needs tenant admin consent, and personal Outlook.com accounts need a
-verified publisher. macOS and Linux are out of scope for 0.6.1.
+Gmail works with an App Password and 2-Step Verification. Outlook.com and Hotmail work through
+Microsoft sign-in (Microsoft Graph). Microsoft 365 work or school accounts may work if your
+organization allows it. If it does not, the app shows a message you can forward to your IT
+administrator. macOS and Linux are out of scope for 0.7.0.
 
 ## Automatic updates
 
@@ -81,7 +83,7 @@ open and the banner offers **Open GitHub**. If the installer starts but fails, t
 the old app; there is no saved failure banner, so use **Updates** to retry or open the release page
 manually.
 
-The installer is unsigned in 0.6.1, so Windows SmartScreen may warn during an update just as it does
+The installer is unsigned in 0.7.0, so Windows SmartScreen may warn during an update just as it does
 when you run the installer by hand: choose **More info**, then **Run anyway**. SHA-256 proves the
 download is intact, not who published it; code signing is the next security step. If automatic
 installation is unavailable (for example, when running from source), the same flow offers the
@@ -117,7 +119,7 @@ CleanYourMail CLI sidecar and renders the result, so there is one safety model a
 
 - Windows 10/11 x64 for the installer.
 - Python **3.12+** only to run from source.
-- The CleanYourMail CLI `1.3.0` sidecar. The installer bundles it; for development, point `CYM_CLI`
+- The CleanYourMail CLI `2.0.1` sidecar. The installer bundles it; for development, point `CYM_CLI`
   at a built `cym-cli.exe` with the same JSON contract. The app does not run `mail.py` directly.
 
 ## Development
@@ -129,7 +131,7 @@ python -m pip install -e ".[dev]"
 python -m cleanyourmail_app --version
 ```
 
-`python -m cleanyourmail_app --version` prints `CleanYourMail app 0.6.1`.
+`python -m cleanyourmail_app --version` prints `CleanYourMail app 0.7.0`.
 
 Run the tests:
 
@@ -143,12 +145,27 @@ The suite uses fake CLI fixtures. It never needs a real mailbox, credentials or 
 
 1. **Welcome / provider.** Gmail, Outlook / Microsoft 365, Yahoo, iCloud, Fastmail, Proton Bridge
    or custom IMAP, plus the email address.
-2. **Connect.** A guided App Password flow for Gmail, a device-code flow for Outlook, and
-   provider-specific app-password help for the rest. The normal password is never requested.
+2. **Connect.** A guided App Password flow for Gmail, Microsoft sign-in (Graph) for Outlook.com,
+   Hotmail and Microsoft 365, and provider-specific app-password help for the rest. The normal
+   password is never requested.
 3. **Preferences.** Categories to clean, folders or archive, protections, limits and language.
-4. **Review and clean.** Scan, report, plan, review gate, apply with a limit, and the undo journal.
-   The plan's unsubscribe column is informational only: this build never sends unsubscribe
-   requests, and Apply always runs with `--action move`.
+   The default limits follow CLI 2.0: 500 moves and 200 per group. Folder names follow the app's
+   language.
+4. **Review and clean, in batches.** Each batch is the 5 largest senders. A per-sender table
+   shows what moves, what stays and why. After one confirmation the whole batch is applied.
+5. **Check.** Look at your folders, then continue or undo that batch. **Continue with the next
+   batch** repeats steps 4 and 5 until nothing is left.
+6. **Unsubscribe.** Offered after each verified batch. A dry run comes first and warns that
+   unsubscribing cannot be undone. Sending is optional and is confirmed first, and **No, thanks**
+   skips it. Manual links are shown only as text. On Outlook (Graph), email-based unsubscribe is
+   off.
+7. **Finish.** Rules for new mail: a Gmail XML export or a Sieve file (Fastmail, Proton, custom);
+   Outlook, Yahoo and iCloud get manual steps. The close-out lists one undo line per batch and
+   reminds you to remove the app password or the Microsoft access.
+
+When you start the app again, it resumes on the right step from the CLI's `status --json`. CLI
+errors appear as plain English or Spanish messages. On Microsoft 365, a consent block shows a
+message to forward to IT, with the app ID.
 
 ## Feedback
 
@@ -175,13 +192,15 @@ network request is the update check described above.
 
 | Provider | App path | Status |
 |---|---|---|
-| Gmail | App Password + 2FA | pass, validated with CLI 1.3.0 |
-| Outlook / Microsoft 365 | Device code | partial: Microsoft 365 needs tenant admin consent; Outlook.com personal needs a verified publisher |
-| Yahoo, iCloud, Fastmail | App password | documented, not smoke-tested |
+| Gmail | App Password + 2FA | pass, validated with CLI 2.0.1 |
+| Outlook.com / Hotmail | Microsoft sign-in (Graph) | works; email-based unsubscribe is off |
+| Microsoft 365 | Microsoft sign-in (Graph) | conditional: may work if your organization allows it; not validated live |
+| Yahoo, iCloud | App password | documented, not validated live |
+| Fastmail | App password | documented, not smoke-tested |
 | Proton Bridge | Bridge password | documented, not smoke-tested |
 | Custom IMAP | Host; fixed port 993 with TLS | documented, not smoke-tested |
 
-The app reports these states honestly. It does not claim one-click Outlook support.
+The app reports these states honestly. It does not claim that Microsoft 365, Yahoo or iCloud are validated.
 
 ## Security model
 
@@ -191,7 +210,7 @@ The app reports these states honestly. It does not claim one-click Outlook suppo
   and the feedback POST after you press Send and accept the consent line. Mailbox network access
   belongs to the sidecar and goes only to your mail provider.
 - **Verified updates.** The installer is downloaded over HTTPS from the GitHub release, must match
-  the published SHA-256, and runs only after one confirmation. The 0.6.1 installer is unsigned, so
+  the published SHA-256, and runs only after one confirmation. The 0.7.0 installer is unsigned, so
   SmartScreen may warn; SHA-256 proves integrity, not the publisher.
 - **CLI only.** The app cannot add capabilities the CLI does not have.
 - **No secret in argv.** App passwords are written to the CLI `password_file`; the app never passes
@@ -200,7 +219,8 @@ The app reports these states honestly. It does not claim one-click Outlook suppo
   output.
 - **Review first.** No write without a reviewed plan; undo stays one click away.
 - **No permanent deletion.** Moves and archives are reversible.
-- **No unsubscribe in 0.6.1.** The plan may show unsubscribe modes, but Apply only moves messages.
+- **Unsubscribe is optional and confirmed.** After a verified batch the app runs a dry run first and
+  warns that it cannot be undone. Nothing is sent until you confirm, and **No, thanks** skips it.
 - **English and Spanish first-class.** Every string lives in `i18n/*.json`.
 
 See [SECURITY.md](SECURITY.md) for how to report a vulnerability.

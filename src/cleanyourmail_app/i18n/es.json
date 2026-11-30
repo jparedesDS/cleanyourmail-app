@@ -224,7 +224,7 @@
     },
     "custom": {
       "title": "IMAP personalizado",
-      "intro": "Escribe el host IMAP que te dio tu proveedor. CleanYourMail 2.0.1 siempre conecta por el puerto 993 con TLS; otro puerto o STARTTLS necesita una versión posterior del sidecar.",
+      "intro": "Escribe el host IMAP que te dio tu proveedor. Esta app conecta por el puerto 993 con TLS.",
       "host": "Host",
       "auth_password": "Contraseña",
       "fixed_port_tls": "Solo puerto 993 con TLS. Si tu proveedor usa otro puerto o STARTTLS, esta versión aún no puede conectar.",
