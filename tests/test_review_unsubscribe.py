@@ -360,3 +360,95 @@ def test_an_empty_selection_shows_a_message_instead_of_failing_silently(
     page._send_unsubscribe([])
 
     assert page.error_label.text() == services.translator.t("review.unsub.none_selected")
+
+
+# -- 0.7.1 follow-ups ----------------------------------------------------------
+
+
+def _sent(statuses: list[str]) -> dict[str, Any]:
+    data = copy.deepcopy(cli2.UNSUB_SENT)
+    data["results"] = [
+        {"status": s, "mode": "one-click", "target": f"https://x{i}.example.com/u",
+         "code": None, "note": "", "manual_url": None}
+        for i, s in enumerate(statuses)
+    ]
+    return data
+
+
+def test_the_heading_carries_its_step_number_like_the_other_steps(translator):
+    from cleanyourmail_app.domain.flow import REVIEW_STEPS
+
+    for lang in ("en", "es"):
+        translator.set_language(lang)
+        for step, key in (
+            ("check", "review.check.title"),
+            ("unsubscribe", "review.unsub.heading"),
+            ("finish", "review.finish.title"),
+        ):
+            number = REVIEW_STEPS.index(step) + 1
+            assert str(number) in translator.t(key)
+
+
+def test_a_send_that_exits_non_zero_with_results_is_still_a_finished_send(
+    page, cli, qtbot, answer, services
+):
+    _enter(page, qtbot)
+    _after_sending(cli)
+    cli.results["unsubscribe_send"] = result(
+        _sent(["sent", "failed", "sent"]), ok=False, exit_code=1
+    )
+    cli.calls.clear()
+
+    page.unsubscribe_step.send_button.click()
+    _wait(page, qtbot)
+
+    assert page.status_label.text() == services.translator.t(
+        "review.unsub.done", sent=2, failed=1
+    )
+    assert page.error_label.text() == ""
+    assert "status" in _names(cli)
+
+
+def test_the_done_message_counts_skipped_and_manual_rows(page, cli, qtbot, answer, services):
+    _enter(page, qtbot)
+    _after_sending(cli)
+    cli.results["unsubscribe_send"] = result(
+        _sent(["sent", "skipped", "skipped", "manual", "failed"]), ok=False, exit_code=1
+    )
+
+    page.unsubscribe_step.send_button.click()
+    _wait(page, qtbot)
+
+    assert page.status_label.text() == services.translator.t(
+        "review.unsub.done_more", sent=1, failed=1, skipped=2, manual=1
+    )
+    assert "2" in page.status_label.text()
+
+
+def test_the_confirmation_never_promises_more_than_the_cli_cap(
+    page, cli, qtbot, answer, services
+):
+    # The CLI stops at its per-run cap, so a dry run shows fewer results than
+    # actions: the cap is the number of results.
+    data = _preview([(f"d{i}.example.com", f"newsletter:d{i}.example.com") for i in range(5)])
+    data["results"] = data["results"][:2]
+    cli.results["unsubscribe_preview"] = result(data, exit_code=3)
+    answer["reply"] = QMessageBox.StandardButton.No
+    _enter(page, qtbot)
+
+    page.unsubscribe_step.send_button.click()
+    _wait(page, qtbot)
+
+    t = services.translator.t
+    assert answer["calls"][0][2] == t("review.unsub.confirm", count=2)
+
+
+def test_a_single_request_uses_the_singular_confirmation(page, cli, qtbot, answer, services):
+    cli.results["unsubscribe_preview"] = result(_preview([("a.com", "newsletter:a.com")]), exit_code=3)
+    answer["reply"] = QMessageBox.StandardButton.No
+    _enter(page, qtbot)
+
+    page.unsubscribe_step.send_button.click()
+    _wait(page, qtbot)
+
+    assert answer["calls"][0][2] == services.translator.t("review.unsub.confirm_one")

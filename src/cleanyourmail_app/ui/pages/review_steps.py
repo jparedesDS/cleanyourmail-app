@@ -223,6 +223,7 @@ class UnsubscribeStep(QWidget):
         self._translator = translator
         self._actions: list[Mapping[str, Any]] = []
         self._statuses: list[str] | None = None
+        self._send_cap: int | None = None
         self._manual: list[Mapping[str, Any]] = []
         self._transport: str | None = None
         self._checked: list[bool] = []
@@ -290,6 +291,13 @@ class UnsubscribeStep(QWidget):
         self._actions = _mappings(actions)
         self._manual = _mappings(manual)
         self._statuses = None
+        # The CLI stops at its per-run cap and the dry run stops with it, so
+        # fewer results than actions means the cap is the number of results.
+        self._send_cap = (
+            len(results)
+            if isinstance(results, list) and 0 < len(results) < len(self._actions)
+            else None
+        )
         if isinstance(results, list) and len(results) == len(self._actions):
             self._statuses = [
                 str(r.get("status") or "") if isinstance(r, Mapping) else "" for r in results
@@ -303,6 +311,7 @@ class UnsubscribeStep(QWidget):
         """Forget the last preview: no rows, no keys, nothing that can be sent."""
         self._actions = []
         self._statuses = None
+        self._send_cap = None
         self._manual = []
         self._transport = None
         self._checked = []
@@ -332,6 +341,11 @@ class UnsubscribeStep(QWidget):
 
     def checked_count(self) -> int:
         return sum(1 for value in self._checked if value)
+
+    def send_count(self) -> int:
+        """At most this many requests go out: the checked rows, within the CLI cap."""
+        count = self.checked_count()
+        return min(count, self._send_cap) if self._send_cap is not None else count
 
     def set_busy(self, busy: bool) -> None:
         self._busy = bool(busy)

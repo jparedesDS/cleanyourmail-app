@@ -808,9 +808,13 @@ class ReviewPage(QWidget):
             self._set_error("review.unsub.none_selected")
             self._sync_feedback()
             return
+        count = step.send_count()
         if not self._ask(
             self._translator.t("review.unsub.title"),
-            self._translator.t("review.unsub.confirm", count=step.checked_count()),
+            self._translator.t(
+                "review.unsub.confirm_one" if count == 1 else "review.unsub.confirm",
+                count=count,
+            ),
         ):
             return
         if self._busy is not None:
@@ -846,11 +850,20 @@ class ReviewPage(QWidget):
                 if isinstance(results, list)
                 else []
             )
-            self._set_status(
-                "review.unsub.done",
-                sent=statuses.count("sent"),
-                failed=statuses.count("failed"),
-            )
+            sent = statuses.count("sent")
+            failed = statuses.count("failed")
+            skipped = statuses.count("skipped")
+            manual = statuses.count("manual")
+            if skipped or manual:
+                self._set_status(
+                    "review.unsub.done_more",
+                    sent=sent,
+                    failed=failed,
+                    skipped=skipped,
+                    manual=manual,
+                )
+            else:
+                self._set_status("review.unsub.done", sent=sent, failed=failed)
         else:
             self._set_status("review.unsub.skip_done")
         self._set_error(None)
