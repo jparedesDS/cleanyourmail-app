@@ -153,6 +153,8 @@ def test_ensure_calls_init_once_and_returns_the_path(
         "init",
         "--email",
         "me@gmail.com",
+        "--lang",
+        "en",
         "--path",
         str(path),
         "--secret-file",
@@ -171,12 +173,11 @@ def test_ensure_honours_an_injected_secret_path(cli: FakeCli, tmp_path: Path):
     assert args[args.index("--secret-file") + 1] == str(secret)
 
 
-def test_ensure_outlook_adds_host_and_xoauth2(service: ConfigService, cli: FakeCli):
+def test_ensure_outlook_uses_graph(service: ConfigService, cli: FakeCli):
     service.ensure(provider_by_id("outlook"), "me@corp.example")
 
     args = cli.calls[0]["args"]
-    assert args[args.index("--host") + 1] == "outlook.office365.com"
-    assert args[args.index("--auth") + 1] == "xoauth2"
+    assert args[args.index("--transport") + 1] == "graph"
     assert args[:3] == ["init", "--email", "me@corp.example"]
 
 
@@ -366,7 +367,7 @@ def test_update_preferences_writes_the_policy_and_preserves_everything_else(
     raw = path.read_text(encoding="utf-8")
     data = tomllib.loads(raw)
 
-    assert data["scan"]["days"] == 365
+    assert data["scan"]["days"] == 0
     assert data["scan"]["mailboxes"] == ["INBOX"]
     assert data["scan"]["batch_size"] == 200
 
@@ -594,3 +595,176 @@ def test_proton_accepts_its_preset_host_without_running_init(
 
     assert again == path
     assert cli.calls == []
+
+
+GMAIL = provider_by_id("gmail")
+OUTLOOK = provider_by_id("outlook")
+
+
+def _write_outlook_toml(service: ConfigService, **account: str) -> None:
+    lines = ["[account]", 'email = "me@hotmail.com"']
+    lines += [f'{key} = "{value}"' for key, value in account.items()]
+    path = service.config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_ensure_passes_the_app_language(service: ConfigService, cli: FakeCli):
+    service.ensure(GMAIL, "me@gmail.com", lang="es")
+
+    args = cli.calls[0]["args"]
+    assert args[args.index("--lang") + 1] == "es"
+
+
+def test_ensure_rejects_a_language_the_cli_lacks(
+    service: ConfigService, cli: FakeCli
+):
+    with pytest.raises(ValueError):
+        service.ensure(GMAIL, "me@gmail.com", lang="fr")
+    assert cli.calls == []
+
+
+def test_outlook_init_uses_graph_without_host_or_secret_file(
+    service: ConfigService, cli: FakeCli
+):
+    service.ensure(OUTLOOK, "me@hotmail.com")
+
+    args = cli.calls[0]["args"]
+    assert args[args.index("--transport") + 1] == "graph"
+    assert not {"--host", "--auth", "--secret-file"} & set(args)
+
+
+def test_existing_0_6_outlook_imap_config_is_a_transport_mismatch(
+    service: ConfigService, cli: FakeCli
+):
+    _write_outlook_toml(
+        service, imap_host="outlook.office365.com", auth="xoauth2"
+    )
+
+    with pytest.raises(ConfigMismatchError) as caught:
+        service.ensure(OUTLOOK, "me@hotmail.com")
+
+    assert caught.value.reason == "transport"
+    assert cli.calls == []
+
+
+def test_an_existing_graph_config_for_the_same_outlook_account_is_kept(
+    service: ConfigService, cli: FakeCli
+):
+    _write_outlook_toml(service, transport="graph")
+
+    assert service.ensure(OUTLOOK, "me@hotmail.com") == service.config_path()
+    assert cli.calls == []
+
+
+def test_a_different_account_mismatch_has_the_account_reason(
+    service: ConfigService,
+):
+    _write_outlook_toml(service, transport="graph")
+
+    with pytest.raises(ConfigMismatchError) as caught:
+        service.ensure(OUTLOOK, "other@hotmail.com")
+
+    assert caught.value.reason == "account"
+
+
+def test_a_failed_init_carries_the_cli_code(service: ConfigService, cli: FakeCli):
+    def failing(args, **kwargs):
+        return {
+            "ok": False,
+            "exit_code": 2,
+            "data": {"error": "bad config", "code": "config_invalid"},
+            "stdout": '{"error": "bad config", "code": "config_invalid"}',
+            "stderr": "",
+            "code": "config_invalid",
+        }
+
+    cli.run = failing  # type: ignore[method-assign]
+
+    with pytest.raises(ConfigServiceError) as caught:
+        service.ensure(GMAIL, "me@gmail.com")
+
+    assert caught.value.code == "config_invalid"
+
+
+def test_update_preferences_scans_the_whole_inbox(
+    service: ConfigService, cli: FakeCli
+):
+    path = service.ensure(GMAIL, "me@gmail.com")
+
+    service.update_preferences(Preferences())
+
+    assert tomllib.loads(path.read_text(encoding="utf-8"))["scan"]["days"] == 0
+
+
+def test_update_preferences_rewrites_a_legacy_365_day_window(
+    service: ConfigService, cli: FakeCli
+):
+    path = service.ensure(GMAIL, "me@gmail.com")
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("days = 30", "days = 365"),
+        encoding="utf-8",
+    )
+
+    service.update_preferences(Preferences())
+
+    assert tomllib.loads(path.read_text(encoding="utf-8"))["scan"]["days"] == 0
+
+
+def test_update_preferences_never_touches_mailto(
+    service: ConfigService, cli: FakeCli
+):
+    path = service.ensure(GMAIL, "me@gmail.com")
+    text = path.read_text(encoding="utf-8").replace(
+        "[unsubscribe]\nenabled = true", "[unsubscribe]\nenabled = true\nmailto = false"
+    )
+    path.write_text(text, encoding="utf-8")
+    before = text[text.index("[unsubscribe]") : text.index("[folders]")]
+
+    service.update_preferences(Preferences())
+
+    after = path.read_text(encoding="utf-8")
+    assert after[after.index("[unsubscribe]") : after.index("[folders]")] == before
+
+
+def _legacy_template(run: int, group: int) -> str:
+    return TEMPLATE.format(email="me@gmail.com").replace(
+        "max_messages_per_run = 500\n", f"max_messages_per_run = {run}\n"
+    ).replace("max_messages_per_group = 200\n", f"max_messages_per_group = {group}\n")
+
+
+def test_migrate_legacy_limits_rewrites_only_the_0_6_defaults(service: ConfigService):
+    path = service.config_path()
+    path.parent.mkdir(parents=True)
+    legacy = _legacy_template(50, 100).replace("days = 30\n", "days = 365\n")
+    path.write_text(legacy, encoding="utf-8")
+
+    assert service.migrate_legacy_limits(Preferences()) is True
+
+    raw = path.read_text(encoding="utf-8")
+    assert raw == legacy.replace("max_messages_per_run = 50\n", "max_messages_per_run = 500\n"
+                                 ).replace("max_messages_per_group = 100\n",
+                                           "max_messages_per_group = 200\n")
+
+
+def test_migrate_legacy_limits_keeps_values_the_person_set(service: ConfigService):
+    path = service.config_path()
+    path.parent.mkdir(parents=True)
+    custom = _legacy_template(50, 30)
+    path.write_text(custom, encoding="utf-8")
+
+    # max_moves 50 was migrated in memory to 500; max_per_group 30 is a choice.
+    assert service.migrate_legacy_limits(Preferences(max_per_group=30)) is True
+    raw = path.read_text(encoding="utf-8")
+    assert "max_messages_per_run = 500\n" in raw
+    assert "max_messages_per_group = 30\n" in raw
+
+    other = _legacy_template(75, 100)
+    path.write_text(other, encoding="utf-8")
+    # The app shows 75/40: neither TOML value is a legacy default to replace.
+    assert service.migrate_legacy_limits(Preferences(max_moves=75, max_per_group=40)) is False
+    assert path.read_text(encoding="utf-8") == other
+
+
+def test_migrate_legacy_limits_without_a_config_does_nothing(service: ConfigService):
+    assert service.migrate_legacy_limits(Preferences()) is False

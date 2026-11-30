@@ -4,10 +4,11 @@
 
 | Version | Supported |
 |---|---|
-| 0.6.x | Yes |
+| 0.7.x | Yes |
+| 0.6.x | No |
 
 0.2.x and 0.1.x were the retired local-web UI and are no longer supported. This policy covers the
-native CleanYourMail app 0.6.x for Windows 10/11 x64.
+native CleanYourMail app 0.7.x for Windows 10/11 x64.
 
 ## Reporting a vulnerability
 
@@ -30,7 +31,7 @@ a real inbox. Redact them.
 
 ## Security model in one page
 
-CleanYourMail app is a **native PySide6 front end** for the frozen CleanYourMail CLI 1.3.0 sidecar.
+CleanYourMail app is a **native PySide6 front end** for the frozen CleanYourMail CLI 2.0.1 sidecar.
 The app does not replace the CLI's safety rules and does not add capabilities the CLI does not have.
 
 - **No local HTTP server, browser, cookies or CSRF surface.** The UI is a native window. The app
@@ -47,7 +48,7 @@ The app does not replace the CLI's safety rules and does not add capabilities th
   Cloudflare secrets and do not ship in the app or the website. The Worker stores no message body.
 - **Updates are verified and confirmed.** The app asks for one confirmation, downloads the exact
   release installer and its `.sha256` over HTTPS from GitHub, refuses another host or asset name and
-  checks the SHA-256 before running anything. The installer is unsigned in 0.6.1, so Windows
+  checks the SHA-256 before running anything. The installer is unsigned in 0.7.0, so Windows
   SmartScreen may warn; SHA-256 proves integrity, not the publisher. Code signing is the next step.
 - **App password stays out of argv and settings.** The app writes the app password to the private
   `password_file` named by the CLI config (by default `%USERPROFILE%\.secrets\cleanyourmail.txt`,
@@ -61,20 +62,22 @@ The app does not replace the CLI's safety rules and does not add capabilities th
   JSON summaries. The app has no IMAP code and no attachment viewer.
 - **No permanent deletion.** The app exposes moves and archives only. It has no delete action and
   no server-side filter upload.
-- **No unsubscribe in 0.6.1.** The plan may display unsubscribe modes for context, but Apply is
-  always `--action move`; the app never sends an unsubscribe request.
+- **Unsubscribe is sent only after confirmation.** After a verified batch the app runs a dry run
+  first and warns that unsubscribing cannot be undone. Nothing is sent until the person confirms,
+  and **No, thanks** skips it. Manual links are shown as text only, and email-based unsubscribe is
+  off on Outlook (Graph). Apply itself is still always `--action move`.
 - **Review first.** No mailbox change happens without a scanned plan, an explicit review checkbox
   and a confirmation dialog. Apply is limited by policy and by the plan's own move count.
 - **Undo belongs to the CLI.** The journal is the CLI's; the app passes the full run id back and
   never guesses. The sidecar re-checks message identity before restoring.
 - **Fail closed on drift.** Before creating a config, the app verifies that the sidecar is
-  `CleanYourMail 1.3.0`. A different build is refused rather than guessed at.
+  `CleanYourMail 2.0.1`. A different build is refused rather than guessed at.
 - **Fail closed on the wrong account.** An existing config for another email or IMAP host is not
   reused; the person must explicitly confirm replacing it, and only then does the app run
   `init --force`.
 - **English and Spanish first-class.** Every visible string lives in `i18n/*.json`.
 
-There is deliberately no local log file in 0.6.1. Errors use localized generic copy so a server
+There is deliberately no local log file in 0.7.0. Errors use localized generic copy so a server
 message or path cannot leak a secret into a log. The trade-off is reduced diagnostics; a redacted
 diagnostics channel is future work.
 
@@ -98,4 +101,4 @@ See [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for the full analysis.
 - Download the installer only from the official release page and verify its published SHA-256. The
   in-app updater performs the same check before it offers to install.
 - Do not paste real credentials into issues, screenshots, chat or the feedback form.
-- Remember that unsubscribe is not available in this build; it cannot be triggered accidentally.
+- Remember that unsubscribe is sent only after a dry run and an explicit confirmation, and that it cannot be undone.

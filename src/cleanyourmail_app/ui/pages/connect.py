@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
 from cleanyourmail_app.domain.providers import Provider
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli import CliError, CliVersionMismatch
+from cleanyourmail_app.services.cli_errors import error_code, message_key
 from cleanyourmail_app.services.config import ConfigMismatchError, ConfigServiceError
 from cleanyourmail_app.services.oauth import (
     REASON_CONSENT,
@@ -54,6 +55,7 @@ from cleanyourmail_app.services.oauth import (
     DeviceCode,
     OAuthError,
     OutlookConnect,
+    consent_client_id,
     outlook_failure_reason,
 )
 from cleanyourmail_app.services.secrets import save_app_password
@@ -109,22 +111,23 @@ def is_valid_app_password(provider: Provider | None, value: object) -> bool:
 
 
 class _DoctorSignals(QObject):
-    """Carry one boolean from the worker back to the UI thread.
+    """Carry the doctor answer from the worker back to the UI thread.
 
     ``tagged`` is the same answer plus the Outlook flow's epoch, so a doctor
     started before Cancel can be recognised as stale instead of being mistaken
     for the current attempt. The app-password path keeps using ``finished``.
+    The string is the CLI error code (``""`` when there is none), never text.
     """
 
-    finished = Signal(bool)
-    tagged = Signal(int, bool)
+    finished = Signal(bool, str)
+    tagged = Signal(int, bool, str)
 
 
 class _DoctorJob(QRunnable):
     """Run the sidecar ``doctor`` without blocking the page.
 
-    Only the success flag crosses the thread boundary: the sidecar's stdout and
-    stderr stay in the worker, so no server message can reach a label by
+    Only the success flag and the CLI error code cross the thread boundary: the
+    sidecar's stdout and stderr stay in the worker, so no server message can reach a label by
     accident. Any failure (including a missing sidecar) is a ``False`` result,
     never an exception in the pool.
     """
@@ -144,9 +147,12 @@ class _DoctorJob(QRunnable):
 
     def run(self) -> None:  # noqa: D401 - QRunnable's contract
         ok = False
+        code = ""
         try:
             result = self._cli.run(["doctor"], config_path=self._config_path)  # type: ignore[attr-defined]
             ok = bool(result.get("ok"))
+            if not ok:
+                code = error_code(result) or ""
         except Exception:
             # A missing sidecar or a crashed process is a failed test, not a
             # reason to take the wizard down. Nothing is logged: the exception
@@ -154,9 +160,9 @@ class _DoctorJob(QRunnable):
             ok = False
         try:
             if self._token is None:
-                self._signals.finished.emit(ok)
+                self._signals.finished.emit(ok, code)
             else:
-                self._signals.tagged.emit(self._token, ok)
+                self._signals.tagged.emit(self._token, ok, code)
         except RuntimeError:
             # The window was closed while doctor was still running; there is
             # no receiver left to tell, and the pool must not see an exception.
@@ -202,6 +208,8 @@ class _OutlookJob(QRunnable):
             value = self._work()  # type: ignore[operator]
         except OAuthError as exc:
             reason = exc.reason
+            # On a failed start the value slot carries the consent client ID.
+            value = exc.client_id
         except Exception:
             # A missing sidecar, a timeout or a crash is a failed sign-in; the
             # exception text may name a path and is never rendered or logged.
@@ -235,6 +243,7 @@ class ConnectPage(QWidget):
         self._status_kind = ""
         self._error_key: str | None = None
         self._hint_key: str | None = None
+        self._error_args: dict[str, str] = {}
         self._pool = QThreadPool.globalInstance()
         # The Outlook flow. ``_outlook_epoch`` is bumped by Cancel (and by a
         # provider change), so a worker that finishes late is ignored. The
@@ -310,6 +319,36 @@ class ConnectPage(QWidget):
         self._clear_password_field()
         self._clear_device_code()
         self._clear_feedback()
+
+    def resume_doctor(self) -> bool:
+        """Test a stored connection without asking for it again.
+
+        The shell calls this when ``status --json`` says ``doctor``: the
+        secret or Microsoft sign-in is already stored, but no connection test
+        has passed yet. It runs the same ``doctor`` as after a sign-in, so a
+        pass advances by itself and a failure shows the usual error with the
+        normal sign-in controls. Returns whether the test started.
+        """
+        provider = self._provider
+        if provider is None or self._doctor_running or self._outlook_running:
+            return False
+        config_path = self._services.config.config_path()
+        if not config_path.is_file():
+            return False
+
+        self._clear_feedback()
+        self._doctor_running = True
+        self._refresh_state()
+        try:
+            self._services.cli.verify_version()
+        except CliVersionMismatch:
+            self._fail("errors.cli_version")
+            return False
+        except CliError:
+            self._fail("errors.cli_failed")
+            return False
+        self._start_doctor(config_path)
+        return True
 
     def reenter(self) -> None:
         """Reopen the page without leaving a completed Outlook flow dead.
@@ -459,6 +498,10 @@ class ConnectPage(QWidget):
         self.error_label = QLabel(self)
         self.error_label.setObjectName("error")
         self.error_label.setWordWrap(True)
+        # The IT message is meant to be copied and forwarded.
+        self.error_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
 
         self.hint_label = QLabel(self)
         self.hint_label.setObjectName("muted")
@@ -571,7 +614,7 @@ class ConnectPage(QWidget):
         for index, label in enumerate(self.step_labels, start=1):
             label.setText(t(f"connect.gmail.step_{index}"))
         self.two_factor_label.setText(t("connect.gmail.two_factor_missing"))
-        self.outlook_limitation.setText(t("connect.outlook.blocked.body"))
+        self.outlook_limitation.setText(t("connect.outlook.limitation"))
         self.start_button.setText(t("connect.outlook.start"))
         self.device_code_label.setText(t("connect.outlook.code"))
         self.device_code_edit.setAccessibleName(t("connect.outlook.code"))
@@ -783,8 +826,8 @@ class ConnectPage(QWidget):
         except CliError:
             self._fail("errors.cli_failed")
             return
-        except (ConfigServiceError, OSError, TypeError, ValueError):
-            self._fail("errors.config")
+        except (ConfigServiceError, OSError, TypeError, ValueError) as exc:
+            self._fail(message_key(getattr(exc, "code", None), "errors.config"))
             return
         if config_path is None:
             # The person declined to replace another account's connection.
@@ -815,23 +858,30 @@ class ConnectPage(QWidget):
         ``None`` means the person declined. The password is not written in
         that case, so the previous account's ``password_file`` is untouched.
         """
+        lang = self._translator.language
         try:
             return self._services.config.ensure(
-                provider, self._email, host=host, port=993, ssl=True
+                provider, self._email, host=host, port=993, ssl=True, lang=lang
             )
         except ConfigMismatchError as exc:
             t = self._translator.t
             answer = QMessageBox.question(
                 self,
                 t("connect.replace.title"),
-                t("connect.replace.body", email=exc.existing_email or "?"),
+                t(
+                    "connect.replace.body_transport"
+                    if exc.reason == "transport"
+                    else "connect.replace.body",
+                    email=exc.existing_email or "?",
+                ),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return None
             return self._services.config.ensure(
-                provider, self._email, host=host, port=993, ssl=True, replace=True
+                provider, self._email, host=host, port=993, ssl=True, replace=True,
+                lang=lang,
             )
 
     def _clear_password_field(self) -> None:
@@ -850,18 +900,20 @@ class ConnectPage(QWidget):
         )
         self._pool.start(job)
 
-    def _on_doctor_finished(self, ok: bool) -> None:
+    def _on_doctor_finished(self, ok: bool, code: str = "") -> None:
         self._doctor_running = False
         self._refresh_state()
         if ok:
             self._show_status("connect.doctor.ok", "success")
         else:
-            self._show_error("connect.doctor.failed", "connect.doctor.hint")
+            self._show_doctor_error(code)
         self.doctorFinished.emit(ok)
         if ok:
             self.connectionSucceeded.emit()
 
-    def _on_outlook_doctor_finished(self, epoch: int, ok: bool) -> None:
+    def _on_outlook_doctor_finished(
+        self, epoch: int, ok: bool, code: str = ""
+    ) -> None:
         """Finish the Outlook chain, unless Cancel invalidated this attempt."""
         self._doctor_running = False
         if epoch != self._outlook_epoch:
@@ -881,7 +933,7 @@ class ConnectPage(QWidget):
             return
 
         self._refresh_state()
-        self._show_error("connect.doctor.failed", "connect.doctor.hint")
+        self._show_doctor_error(code)
         self.doctorFinished.emit(False)
 
     # -- Outlook device code ------------------------------------------------
@@ -932,10 +984,10 @@ class ConnectPage(QWidget):
             self._refresh_state()
             self._show_error("errors.cli_failed")
             return
-        except (ConfigServiceError, OSError, TypeError, ValueError):
+        except (ConfigServiceError, OSError, TypeError, ValueError) as exc:
             self._outlook_running = False
             self._refresh_state()
-            self._show_error("errors.config")
+            self._show_error(message_key(getattr(exc, "code", None), "errors.config"))
             return
         if config_path is None:
             self._outlook_running = False
@@ -979,7 +1031,10 @@ class ConnectPage(QWidget):
         if phase == "start":
             self._outlook_running = False
             if reason or not isinstance(value, DeviceCode):
-                self._fail_outlook(reason or REASON_FAILED)
+                self._fail_outlook(
+                    reason or REASON_FAILED,
+                    value if isinstance(value, str) else "",
+                )
                 return
             self._device_code = value
             self.device_code_edit.setText(value.user_code)
@@ -995,7 +1050,7 @@ class ConnectPage(QWidget):
             if not isinstance(value, dict) or not value.get("ok"):
                 reason = outlook_failure_reason(value)
         if reason:
-            self._fail_outlook(reason)
+            self._fail_outlook(reason, consent_client_id(value))
             return
 
         # Microsoft accepted the code and the sidecar saved its own refresh
@@ -1006,16 +1061,26 @@ class ConnectPage(QWidget):
             self._services.config.config_path(), token=self._outlook_epoch
         )
 
-    def _fail_outlook(self, reason: str) -> None:
+    def _fail_outlook(self, reason: str, client_id: str = "") -> None:
         """Show localized copy and return to the state that offers Start."""
         self._outlook_running = False
         self._doctor_running = False
         self._clear_device_code()
         self._refresh_state()
         if reason == REASON_CONSENT:
-            self._show_error(
-                "connect.outlook.blocked.title", "connect.outlook.blocked.help"
-            )
+            # The message is written to be forwarded to IT, so it replaces the
+            # generic title; only the extracted application ID is filled in.
+            if client_id:
+                self._show_error(
+                    "connect.outlook.blocked.it_message",
+                    "connect.outlook.blocked.help",
+                    client_id=client_id,
+                )
+            else:
+                self._show_error(
+                    "connect.outlook.blocked.it_message_no_id",
+                    "connect.outlook.blocked.help",
+                )
         elif reason == REASON_EXPIRED:
             self._show_error(
                 "connect.outlook.expired", "connect.outlook.retry_hint"
@@ -1059,15 +1124,27 @@ class ConnectPage(QWidget):
         self._status_key = key
         self._status_kind = kind
         self._error_key = None
+        self._error_args = {}
         self._hint_key = None
         self._sync_feedback()
 
-    def _show_error(self, key: str, hint_key: str | None = None) -> None:
+    def _show_error(
+        self, key: str, hint_key: str | None = None, **args: str
+    ) -> None:
         self._status_key = None
         self._status_kind = ""
         self._error_key = key
+        self._error_args = args
         self._hint_key = hint_key
         self._sync_feedback()
+
+    def _show_doctor_error(self, code: str) -> None:
+        """The message for a CLI code, or the generic copy with its hint."""
+        key = message_key(code, "connect.doctor.failed")
+        if key == "connect.doctor.failed":
+            self._show_error(key, "connect.doctor.hint")
+        else:
+            self._show_error(key)
 
     def _fail(self, key: str) -> None:
         self._doctor_running = False
@@ -1078,6 +1155,7 @@ class ConnectPage(QWidget):
         self._status_key = None
         self._status_kind = ""
         self._error_key = None
+        self._error_args = {}
         self._hint_key = None
         self._sync_feedback()
 
@@ -1088,7 +1166,9 @@ class ConnectPage(QWidget):
         set_dynamic_property(self.status_label, "kind", self._status_kind)
         self.status_label.setVisible(bool(self._status_key))
 
-        self.error_label.setText(t(self._error_key) if self._error_key else "")
+        self.error_label.setText(
+            t(self._error_key, **self._error_args) if self._error_key else ""
+        )
         self.error_label.setVisible(bool(self._error_key))
 
         self.hint_label.setText(t(self._hint_key) if self._hint_key else "")

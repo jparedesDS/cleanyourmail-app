@@ -20,9 +20,17 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from cleanyourmail_app.domain.models import Preferences
+from cleanyourmail_app.domain.models import (
+    DEFAULT_MAX_MOVES,
+    DEFAULT_MAX_PER_GROUP,
+    LANGUAGES,
+    LEGACY_MAX_MOVES,
+    LEGACY_MAX_PER_GROUP,
+    Preferences,
+)
 from cleanyourmail_app.domain.providers import Provider
 from cleanyourmail_app.services.cli import CliClient
+from cleanyourmail_app.services.cli_errors import error_code
 
 CONFIG_FILENAME = "cleanyourmail.toml"
 OUTLOOK_HOST = "outlook.office365.com"
@@ -32,10 +40,10 @@ OUTLOOK_HOST = "outlook.office365.com"
 #: knows which host this provider must have.
 PROTON_HOST = "127.0.0.1"
 
-#: How far back the app asks the CLI to scan. This is the sidecar template's
-#: default (one year); the wizard has no scan-window control, so the app owns
-#: the value instead of exposing another knob.
-SCAN_DAYS = 365
+#: How far back the app asks the CLI to scan. ``0`` is the whole inbox, the
+#: CLI 2.0 default; the wizard has no scan-window control, so the app owns the
+#: value instead of exposing another knob.
+SCAN_DAYS = 0
 
 _SECTION_RE = re.compile(r"^[ \t]*\[(?P<name>[^\]\r\n]+)\][ \t]*(?:#.*)?$")
 _ASSIGNMENT_RE = re.compile(
@@ -44,11 +52,21 @@ _ASSIGNMENT_RE = re.compile(
 
 
 class ConfigServiceError(RuntimeError):
-    """The sidecar could not create, read or validate the config."""
+    """The sidecar could not create, read or validate the config.
+
+    ``code`` is the CLI error code when ``init`` failed, else ``None``.
+    """
+
+    def __init__(self, message: str = "", *, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class ConfigMismatchError(ConfigServiceError):
-    """The existing TOML belongs to another account or IMAP host.
+    """The existing TOML belongs to another account, host or transport.
+
+    ``reason`` is ``"account"``, ``"host"`` or ``"transport"`` (an Outlook
+    config that is not yet on Microsoft Graph).
 
     The app must never write this account's secret into the previous account's
     ``password_file``. The caller can either stop or explicitly replace the
@@ -61,8 +79,10 @@ class ConfigMismatchError(ConfigServiceError):
         *,
         existing_email: str = "",
         existing_host: str = "",
+        reason: str = "account",
     ) -> None:
         super().__init__(message)
+        self.reason = reason
         self.existing_email = existing_email
         self.existing_host = existing_host
 
@@ -103,6 +123,8 @@ class ConfigService:
         port: int = 993,
         ssl: bool = True,
         replace: bool = False,
+        *,
+        lang: str = "en",
     ) -> Path:
         """Create the config through ``init`` once; keep any existing file.
 
@@ -126,12 +148,18 @@ class ConfigService:
 
         ``replace`` maps to ``init --force``: it is only used after the person
         explicitly confirms replacing a different existing connection.
+
+        ``lang`` names the folder language (``init --lang``). Outlook uses
+        Microsoft Graph, so it passes no host, auth mode or secret file.
         """
         if not isinstance(provider, Provider):
             raise TypeError("ensure() needs a Provider value")
         cleaned = email.strip() if isinstance(email, str) else ""
         if "@" not in cleaned or cleaned.startswith("@") or cleaned.endswith("@"):
             raise ValueError("ensure() needs a valid email address")
+
+        if lang not in LANGUAGES:
+            raise ValueError(f"ensure() needs a language in {LANGUAGES}")
 
         cleaned_host = _clean_host(host)
         if provider.id == "custom" and cleaned_host is None:
@@ -146,17 +174,23 @@ class ConfigService:
             return path
 
         args = ["init", "--email", cleaned]
-        if provider.id == "outlook":
-            args.extend(["--host", OUTLOOK_HOST, "--auth", "xoauth2"])
+        is_outlook = provider.id == "outlook"
+        if is_outlook:
+            args.extend(["--transport", "graph"])
         elif cleaned_host is not None:
             args.extend(["--host", cleaned_host])
-        args.extend(["--path", str(path), "--secret-file", str(self.secret_path)])
+        args.extend(["--lang", lang, "--path", str(path)])
+        if not is_outlook:
+            args.extend(["--secret-file", str(self.secret_path)])
         if replace:
             args.append("--force")
 
         result = self.cli.run(args)
         if not result.get("ok"):
-            raise ConfigServiceError(f"Cannot create {path}: {_detail(result)}")
+            raise ConfigServiceError(
+                f"Cannot create {path}: {_detail(result)}",
+                code=error_code(result),
+            )
         if not path.is_file():
             raise ConfigServiceError(
                 f"The sidecar reported success but did not write {path}."
@@ -174,10 +208,13 @@ class ConfigService:
         existing = self._read_account(path)
         existing_email = existing.get("existing_email", "")
         existing_host = existing.get("existing_host", "")
+        existing_transport = existing.get("existing_transport", "imap")
 
         same_email = existing_email.strip().lower() == email.strip().lower()
         if provider.id == "outlook":
-            wanted_host: str | None = OUTLOOK_HOST
+            # Graph configs have no IMAP host to compare; a 0.6 Outlook IMAP
+            # config (no transport key) must be upgraded.
+            wanted_host: str | None = None
         elif provider.id == "proton":
             wanted_host = PROTON_HOST
         else:
@@ -186,14 +223,21 @@ class ConfigService:
             wanted_host is None
             or existing_host.strip().lower() == wanted_host.strip().lower()
         )
-        if same_email and same_host:
+        same_transport = provider.id != "outlook" or existing_transport == "graph"
+        if same_email and same_host and same_transport:
             return
 
-        reason = "another account" if not same_email else "another IMAP server"
+        if not same_email:
+            reason, text = "account", "another account"
+        elif not same_host:
+            reason, text = "host", "another IMAP server"
+        else:
+            reason, text = "transport", "an Outlook IMAP connection"
         raise ConfigMismatchError(
-            f"{path} belongs to {reason} ({existing_email or 'unknown'}).",
+            f"{path} belongs to {text} ({existing_email or 'unknown'}).",
             existing_email=existing_email,
             existing_host=existing_host,
+            reason=reason,
         )
 
     @staticmethod
@@ -210,6 +254,9 @@ class ConfigService:
         return {
             "existing_email": str(account.get("email") or ""),
             "existing_host": str(account.get("imap_host") or ""),
+            "existing_transport": str(account.get("transport") or "imap")
+            .strip()
+            .lower(),
         }
 
     def password_file(self) -> Path:
@@ -293,6 +340,45 @@ class ConfigService:
 
         updated = _edit_config(text, preferences, path)
         _write_text_atomically(path, updated)
+
+    def migrate_legacy_limits(self, preferences: Preferences) -> bool:
+        """Replace the 0.6 default limits in the TOML with what the app shows.
+
+        ``Preferences.from_dict`` maps the stored 0.6 defaults (50 per run, 100
+        per group) to the 2.0 defaults in memory only. A resumed session skips
+        Preferences → Continue, so the TOML would keep the old caps. A key is
+        rewritten only when the TOML still holds its 0.6 default and the app
+        shows the 2.0 default; any other value stays. Returns whether the file
+        changed. Raises ``ConfigServiceError`` when the file cannot be read.
+        """
+        if not isinstance(preferences, Preferences):
+            raise TypeError("migrate_legacy_limits() needs a Preferences value")
+        path = self.config_path()
+        if not path.is_file():
+            return False
+        try:
+            text = path.read_bytes().decode("utf-8")
+            policy = tomllib.loads(text).get("policy")
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
+            raise ConfigServiceError(f"Cannot read {path}: {exc}") from exc
+        if not isinstance(policy, dict):
+            return False
+
+        updates: dict[tuple[str, str], str] = {}
+        for key, legacy, current, shown in (
+            ("max_messages_per_run", LEGACY_MAX_MOVES, DEFAULT_MAX_MOVES,
+             preferences.max_moves),
+            ("max_messages_per_group", LEGACY_MAX_PER_GROUP, DEFAULT_MAX_PER_GROUP,
+             preferences.max_per_group),
+        ):
+            value = policy.get(key)
+            if type(value) is int and value == legacy and shown == current:
+                updates[("policy", key)] = str(shown)
+        if not updates:
+            return False
+        updated, _found = _replace_keys(text, updates)
+        _write_text_atomically(path, updated)
+        return True
 
     def validate(self) -> dict[str, Any]:
         """Run the sidecar ``validate`` and return its JSON.
@@ -399,6 +485,25 @@ def _edit_config(text: str, preferences: Preferences, path: Path) -> str:
         ("policy", "max_messages_per_group"): str(preferences.max_per_group),
     }
 
+    output, found = _replace_keys(text, updates)
+    missing = [
+        f"[{section_name}] {key}"
+        for section_name, key in updates
+        if (section_name, key) not in found
+    ]
+    if missing:
+        joined = ", ".join(missing)
+        raise ConfigServiceError(
+            f"{path} is missing the keys the app writes: {joined}."
+        )
+
+    return output
+
+
+def _replace_keys(
+    text: str, updates: dict[tuple[str, str], str]
+) -> tuple[str, set[tuple[str, str]]]:
+    """Replace ``(section, key)`` values line by line; keep every other byte."""
     found: set[tuple[str, str]] = set()
     section: str | None = None
     output: list[str] = []
@@ -427,18 +532,7 @@ def _edit_config(text: str, preferences: Preferences, path: Path) -> str:
 
         output.append(line)
 
-    missing = [
-        f"[{section_name}] {key}"
-        for section_name, key in updates
-        if (section_name, key) not in found
-    ]
-    if missing:
-        joined = ", ".join(missing)
-        raise ConfigServiceError(
-            f"{path} is missing the keys the app writes: {joined}."
-        )
-
-    return "".join(output)
+    return "".join(output), found
 
 
 def _write_text_atomically(path: Path, text: str) -> None:

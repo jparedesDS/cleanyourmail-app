@@ -3,7 +3,7 @@
     Silent per-user install/uninstall smoke test for the built CleanYourMail installer.
 
 .DESCRIPTION
-    Installs dist\CleanYourMail-Setup-0.6.1.exe with /CURRENTUSER, runs the
+    Installs dist\CleanYourMail-Setup-0.7.0.exe with /CURRENTUSER, runs the
     installed --version, uninstalls it, and asserts that the app directory and
     Start Menu shortcut are gone while the user-data sentinels survive:
 
@@ -20,7 +20,7 @@
     on the runner.
 
 .PARAMETER SetupPath
-    Installer to smoke. Defaults to dist\CleanYourMail-Setup-0.6.1.exe.
+    Installer to smoke. Defaults to dist\CleanYourMail-Setup-0.7.0.exe.
 #>
 [CmdletBinding()]
 param(
@@ -32,7 +32,7 @@ Set-StrictMode -Version Latest
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 if ([string]::IsNullOrWhiteSpace($SetupPath)) {
-    $SetupPath = Join-Path $Root "dist\CleanYourMail-Setup-0.6.1.exe"
+    $SetupPath = Join-Path $Root "dist\CleanYourMail-Setup-0.7.0.exe"
 }
 $SetupPath = (Resolve-Path -LiteralPath $SetupPath).Path
 
@@ -126,7 +126,7 @@ try {
         $CreatedSecretFile = $true
     }
 
-    # CLI state sentinel. The pinned CLI (v1.3.0) stores state under
+    # CLI state sentinel. The pinned CLI (v2.0.1) stores state under
     # %LOCALAPPDATA%\CleanYourMail\<account-key> (tools/config.py); CYM_STATE_DIR
     # would override it, but the app never sets it. Use a unique file in the
     # state root so real account state files are never modified or removed.
@@ -187,13 +187,13 @@ try {
     }
     $version = $versionText.Trim()
     Write-Host "installed app version: $version"
-    Assert-True ($version -eq "CleanYourMail app 0.6.1") "unexpected installed version: '$version'"
+    Assert-True ($version -eq "CleanYourMail app 0.7.0") "unexpected installed version: '$version'"
 
     $installedSidecar = Join-Path $AppDir "resources\cli\cym-cli.exe"
     Assert-True (Test-Path -LiteralPath $installedSidecar) "installed sidecar missing: $installedSidecar"
     $sidecarVersion = (& $installedSidecar "--version" | Out-String).Trim()
     Write-Host "installed sidecar version: $sidecarVersion"
-    Assert-True ($sidecarVersion -eq "CleanYourMail 1.3.0") "unexpected installed sidecar version: '$sidecarVersion'"
+    Assert-True ($sidecarVersion -eq "CleanYourMail 2.0.1") "unexpected installed sidecar version: '$sidecarVersion'"
 
     Write-Host "==> Uninstalling per-user (silent)"
     Assert-True (Test-Path -LiteralPath $Uninstaller) "uninstaller missing: $Uninstaller"

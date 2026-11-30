@@ -1,7 +1,7 @@
 """The only bridge to the frozen CleanYourMail CLI sidecar.
 
 The app never implements IMAP, planning or moves: it runs ``cym-cli.exe``
-(CleanYourMail 1.3.0, pinned) and reads its JSON. Two rules hold everywhere in
+(CleanYourMail 2.0.1, pinned) and reads its JSON. Two rules hold everywhere in
 this module:
 
 - No secret is passed in ``argv``. The app writes app passwords to the sidecar's
@@ -23,11 +23,12 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
 from cleanyourmail_app.domain.models import CATEGORIES, MODES
+from cleanyourmail_app.services.cli_errors import error_code
 
 SIDECAR_ENV = "CYM_CLI"
 SIDECAR_DIR = Path("resources") / "cli"
@@ -40,11 +41,12 @@ VERSION_TIMEOUT = 5
 #: The sidecar the app is built and tested against. A different version may
 #: change the JSON contract or the safety rules, so the app verifies this
 #: before it writes a config or asks for mail changes.
-EXPECTED_CLI_VERSION = "CleanYourMail 1.3.0"
+EXPECTED_CLI_VERSION = "CleanYourMail 2.0.1"
 
-#: A header scan of a year's mail can take minutes on a large mailbox. The
-#: page always runs it off the UI thread, so a generous ceiling is safe.
-SCAN_TIMEOUT = 900
+#: ``scan`` defaults to the whole inbox in 2.0, which can take a long time on a
+#: large mailbox. The page always runs it off the UI thread, so a generous
+#: ceiling is safe.
+SCAN_TIMEOUT = 3600
 
 #: An apply may move thousands of messages (``max_moves`` can reach 5000), so
 #: the generic two-minute ceiling is too short. A timeout means the outcome is
@@ -55,13 +57,22 @@ APPLY_TIMEOUT = 1800
 #: than the summary calls but bounded by the run being restored.
 UNDO_TIMEOUT = 900
 
+#: Sending unsubscribe requests is one network call per sender.
+UNSUBSCRIBE_TIMEOUT = 900
+
+#: ``unsubscribe`` without ``--yes`` previews and exits 3 ("needs confirmation").
+EXIT_CONFIRM = 3
+
+#: Formats ``rules`` can export.
+RULE_FORMATS = ("gmail", "sieve")
+
 
 class CliError(RuntimeError):
     """The sidecar is missing, cannot be started or did not answer."""
 
 
 class CliVersionMismatch(CliError):
-    """The sidecar answered, but not with the pinned 1.3.0 contract."""
+    """The sidecar answered, but not with the pinned 2.0.1 contract."""
 
 
 def find_sidecar(app_root: Path, explicit: str | None = None) -> Path | None:
@@ -86,35 +97,54 @@ def find_sidecar(app_root: Path, explicit: str | None = None) -> Path | None:
     return None
 
 
-def _parse_json(text: str) -> dict[str, Any]:
-    """Return the last JSON object in the output, or ``{}`` when there is none.
+def parse_json_lines(text: str) -> list[dict[str, Any]]:
+    """Return every JSON object in the output, in order.
 
-    The sidecar prints one object for ``--json``; older builds may add a
-    progress line, so plain parsing is tried first and then a line scan.
+    The 2.0 sidecar prints one indented document for most commands and JSON
+    Lines for ``connect``. The whole text is tried first, so an indented
+    object is one result; otherwise each line is parsed alone. Lines that are
+    not JSON, and JSON that is not an object, are dropped.
     """
     text = text.lstrip("\ufeff").strip()
     if not text:
-        return {}
+        return []
     try:
-        parsed: Any = json.loads(text)
+        whole: Any = json.loads(text)
     except json.JSONDecodeError:
-        parsed = None
-        for line in reversed(text.splitlines()):
-            line = line.strip()
-            if not line.startswith("{"):
-                continue
-            try:
-                parsed = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            break
-    return parsed if isinstance(parsed, dict) else {}
+        whole = None
+    else:
+        return [whole] if isinstance(whole, dict) else []
+    objects: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            objects.append(parsed)
+    return objects
+
+
+def _parse_json(text: str) -> dict[str, Any]:
+    """Return the last JSON object in the output, or ``{}`` when there is none."""
+    objects = parse_json_lines(text)
+    return objects[-1] if objects else {}
 
 
 def _positive(value: object, name: str) -> int:
     """A whole number of at least one, or ``ValueError`` for a bad call."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def _non_negative(value: object, name: str) -> int:
+    """A whole number of at least zero, or ``ValueError`` for a bad call."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
     return value
 
 
@@ -166,7 +196,7 @@ class CliClient:
         timeout: int = 120,
         cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
-        """Run ``args`` on the sidecar and return ``{ok, exit_code, data, stdout, stderr}``.
+        """Run ``args`` on the sidecar and return ``{ok, exit_code, data, code, stdout, stderr}``.
 
         Without ``cancel_event`` the existing ``subprocess.run`` path is used
         unchanged. With an event, the child is polled every 200 ms; setting the
@@ -196,6 +226,7 @@ class CliClient:
             "stdout": stdout,
             "stderr": stderr,
         }
+        result["code"] = None if result["ok"] else error_code(result)
         if cancelled:
             result["cancelled"] = True
         return result
@@ -242,20 +273,23 @@ class CliClient:
     # -- typed helpers ------------------------------------------------------
     #
     # The wizard never builds argv itself. These helpers mirror the frozen
-    # 1.3.0 commands and keep the ``--json`` flag in one place; each returns
-    # the same ``{ok, exit_code, data, stdout, stderr}`` shape as ``run`` and
+    # 2.0.1 commands and keep the ``--json`` flag in one place; each returns
+    # the same ``{ok, exit_code, data, code, stdout, stderr}`` shape as ``run`` and
     # never raises for a failed command.
 
     def scan(
         self,
-        days: int,
+        days: int = 0,
         *,
         config_path: Path | None = None,
         timeout: int = SCAN_TIMEOUT,
     ) -> dict[str, Any]:
-        """Cache headers from the last ``days`` days (read-only)."""
+        """Cache headers from the last ``days`` days (read-only).
+
+        ``0`` (the default) scans the whole inbox, as the 2.0 sidecar does.
+        """
         return self.run(
-            ["scan", "--days", str(_positive(days, "days"))],
+            ["scan", "--days", str(_non_negative(days, "days"))],
             config_path=config_path,
             timeout=timeout,
         )
@@ -277,6 +311,7 @@ class CliClient:
         mode: str,
         categories: Iterable[str] = CATEGORIES,
         *,
+        senders: int | None = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
         """Write ``plan.json`` from the cache without changing any message.
@@ -297,17 +332,21 @@ class CliClient:
         args = ["plan", "--mode", mode]
         for category in selected:
             args.extend(["--category", category])
+        if senders is not None:
+            args.extend(["--senders", str(_positive(senders, "senders"))])
         return self.run(args, config_path=config_path)
 
     def apply(
         self,
         plan_path: str | Path,
-        limit: int,
+        limit: int | None = None,
         *,
         config_path: Path | None = None,
         timeout: int = APPLY_TIMEOUT,
     ) -> dict[str, Any]:
         """Move at most ``limit`` messages from a reviewed plan.
+
+        With ``limit=None`` no ``--limit`` is sent and the whole batch moves.
 
         ``--action move`` is always explicit: even a plan that also carries
         unsubscribe actions cannot make this call send one. ``--yes`` is the
@@ -315,18 +354,69 @@ class CliClient:
         timeout is not a safe "nothing happened" signal; the caller must close
         its gate because the sidecar may already have moved messages.
         """
+        args = ["apply", _plan_path(plan_path), "--yes", "--action", "move"]
+        if limit is not None:
+            args.extend(["--limit", str(_positive(limit, "limit"))])
+        return self.run(args, config_path=config_path, timeout=timeout)
+
+    def status(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """Read the account, cache, plan and next-step summary."""
+        return self.run(["status"], config_path=config_path)
+
+    def doctor(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """Check the connection and the account's capabilities."""
+        return self.run(["doctor"], config_path=config_path)
+
+    def unsubscribe_preview(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """List what ``unsubscribe`` would send, without sending anything.
+
+        The sidecar exits ``EXIT_CONFIRM`` for a preview; that is a success only
+        when the payload says ``dry_run``. Any other exit 3 stays a failure.
+        """
+        result = self.run(["unsubscribe"], config_path=config_path)
+        data = result.get("data")
+        if (
+            result.get("exit_code") == EXIT_CONFIRM
+            and isinstance(data, dict)
+            and data.get("dry_run") is True
+        ):
+            result = {**result, "ok": True, "code": None}
+        return result
+
+    def unsubscribe_send(
+        self,
+        groups: Sequence[str] | None = None,
+        *,
+        config_path: Path | None = None,
+        timeout: int = UNSUBSCRIBE_TIMEOUT,
+    ) -> dict[str, Any]:
+        """Send the unsubscribe requests, optionally only for some groups."""
+        args = ["unsubscribe", "--yes"]
+        for group in groups or ():
+            if not isinstance(group, str) or not group.strip() or group.startswith("-"):
+                raise ValueError("a group must be a non-empty key that is not a flag")
+            args.extend(["--group", group])
+        return self.run(args, config_path=config_path, timeout=timeout)
+
+    def unsubscribe_skip(self, *, config_path: Path | None = None) -> dict[str, Any]:
+        """Decline the unsubscribe step for the current plan (sends nothing)."""
+        return self.run(["unsubscribe", "--skip"], config_path=config_path)
+
+    def rules(
+        self,
+        fmt: str,
+        out: str | os.PathLike,
+        *,
+        config_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Write filter rules built from the journal to ``out``."""
+        if fmt not in RULE_FORMATS:
+            raise ValueError(f"fmt must be one of: {', '.join(RULE_FORMATS)}")
+        if not isinstance(out, (str, os.PathLike)) or not os.fspath(out).strip():
+            raise ValueError("out must not be empty")
         return self.run(
-            [
-                "apply",
-                _plan_path(plan_path),
-                "--yes",
-                "--action",
-                "move",
-                "--limit",
-                str(_positive(limit, "limit")),
-            ],
+            ["rules", "--from-journal", "--format", fmt, "--out", os.fspath(out)],
             config_path=config_path,
-            timeout=timeout,
         )
 
     def journal(
@@ -360,7 +450,7 @@ class CliClient:
         )
 
     def version(self) -> str:
-        """Return the sidecar's version line, e.g. ``CleanYourMail 1.3.0``."""
+        """Return the sidecar's version line, e.g. ``CleanYourMail 2.0.1``."""
         completed = self._execute([*self.command, "--version"], VERSION_TIMEOUT)
         text = completed.stdout.lstrip("\ufeff").strip()
         if completed.returncode != 0 or not text:

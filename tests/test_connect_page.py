@@ -88,6 +88,8 @@ class FakeCli:
         self.calls: list[dict[str, Any]] = []
         self.init_ok = True
         self.doctor_ok = True
+        self.doctor_code: str | None = None
+        self.init_code: str | None = None
         self.doctor_threads: list[threading.Thread] = []
         self.doctor_gate: threading.Event | None = None
         self.verify_calls = 0
@@ -128,7 +130,7 @@ class FakeCli:
             return {
                 "ok": False,
                 "exit_code": 2,
-                "data": {"ok": False},
+                "data": {"ok": False, "code": self.doctor_code},
                 "stdout": "",
                 "stderr": "Mail: authentication failed for the server\n",
             }
@@ -139,7 +141,7 @@ class FakeCli:
             return {
                 "ok": False,
                 "exit_code": 2,
-                "data": {},
+                "data": {"code": self.init_code} if self.init_code else {},
                 "stdout": "",
                 "stderr": "Config: cannot write the file\n",
             }
@@ -1010,3 +1012,92 @@ def test_only_https_links_are_opened(qtbot, page, services):
 
     assert FakeDesktopServices.opened == []
     assert page.error_label.text() == services.translator.t("errors.unsafe_url")
+
+
+def test_connect_creates_the_config_in_the_app_language(
+    qtbot, page, services, cli
+):
+    services.translator.set_language("es")
+    page.password_edit.setText(SECRET)
+
+    _save(qtbot, page, page.connectionSucceeded)
+
+    args = cli.calls[0]["args"]
+    assert args[args.index("--lang") + 1] == "es"
+
+
+def test_an_old_outlook_connection_asks_before_upgrading(
+    qtbot, page, services, cli, monkeypatch
+):
+    path = services.config.config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        '[account]\nemail = "me@outlook.com"\n'
+        'imap_host = "outlook.office365.com"\nauth = "xoauth2"\n',
+        encoding="utf-8",
+    )
+    page.set_provider(provider_by_id("outlook"), "me@outlook.com")
+    asked: list[str] = []
+
+    def decline(parent, title, body, *args, **kwargs):
+        asked.append(body)
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(CONNECT.QMessageBox, "question", decline)
+
+    assert page._ensure_config(provider_by_id("outlook"), None) is None
+
+    t = services.translator.t
+    assert asked == [t("connect.replace.body_transport", email="me@outlook.com")]
+    assert cli.calls == []
+
+
+def test_doctor_failure_shows_the_code_message(qtbot, page, services, cli):
+    t = services.translator.t
+    cli.doctor_ok = False
+    cli.doctor_code = "auth_failed"
+    page.password_edit.setText(SECRET)
+
+    _save(qtbot, page, page.doctorFinished)
+
+    assert page.error_label.text() == t("errors.code.auth_failed")
+    assert page.error_label.text() != t("connect.doctor.failed")
+    assert page.hint_label.isHidden() is True
+
+
+def test_doctor_failure_with_an_unknown_code_keeps_the_generic_copy(
+    qtbot, page, services, cli
+):
+    t = services.translator.t
+    cli.doctor_ok = False
+    cli.doctor_code = "unknown"
+    page.password_edit.setText(SECRET)
+
+    _save(qtbot, page, page.doctorFinished)
+
+    assert page.error_label.text() == t("connect.doctor.failed")
+    assert page.hint_label.text() == t("connect.doctor.hint")
+
+
+def test_init_failure_shows_the_code_message(qtbot, page, services, cli):
+    t = services.translator.t
+    cli.init_ok = False
+    cli.init_code = "config_invalid"
+    page.password_edit.setText(SECRET)
+
+    _save(qtbot, page)
+
+    assert page.error_label.text() == t("errors.code.config_invalid")
+
+
+def test_raw_sidecar_text_is_never_rendered(qtbot, page, services, cli):
+    from PySide6.QtWidgets import QLabel
+
+    cli.doctor_ok = False
+    cli.doctor_code = "auth_failed"
+    page.password_edit.setText(SECRET)
+
+    _save(qtbot, page, page.doctorFinished)
+
+    shown = " ".join(label.text() for label in page.findChildren(QLabel))
+    assert "authentication failed for the server" not in shown

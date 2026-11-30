@@ -1,7 +1,7 @@
 """The fixed provider catalog and the email-domain detector.
 
 Each entry is honest about how far it is tested: ``pass`` means validated
-against CleanYourMail 1.3.0, ``partial`` means a real limitation (Microsoft
+against CleanYourMail 2.0.1, ``partial`` means a real limitation (Microsoft
 consent), and ``documented`` means the app follows provider documentation but
 has not smoke-tested that provider. The UI must show that status, never hide it.
 """
@@ -75,7 +75,10 @@ PROVIDERS: tuple[Provider, ...] = (
         domains=("outlook.*", "hotmail.*", "live.*", "msn.*"),
         help_url=f"{GITHUB_DOCS}/MICROSOFT-OAUTH.md",
         status="partial",
-        note="Microsoft 365 admin consent; Outlook.com personal verified publisher.",
+        note=(
+            "Outlook.com and Hotmail work. Microsoft 365 may work if your "
+            "organization allows it."
+        ),
     ),
     Provider(
         id="yahoo",

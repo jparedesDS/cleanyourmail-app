@@ -121,7 +121,7 @@
       "pass": "Tested",
       "partial": "Limited",
       "documented": "Documented",
-      "pass_detail": "Validated with CleanYourMail 1.3.0.",
+      "pass_detail": "Validated with CleanYourMail 2.0.1.",
       "partial_detail": "Works with limits. Read the note before you connect.",
       "documented_detail": "Follows the provider's documentation; not smoke-tested yet."
     },
@@ -131,7 +131,7 @@
     },
     "outlook": {
       "label": "Outlook / Microsoft 365",
-      "note": "Microsoft 365 needs admin consent; Outlook.com personal needs a verified publisher."
+      "note": "Outlook.com and Hotmail work. Microsoft 365 may work if your organization allows it."
     },
     "yahoo": {
       "label": "Yahoo",
@@ -192,11 +192,14 @@
       "cancelled": "The sign-in was cancelled in CleanYourMail. If it was already approved at Microsoft, the helper may finish in the background, but this app will not use that result.",
       "expired": "The Microsoft sign-in expired, was declined or was revoked. Start the sign-in again.",
       "failed": "Microsoft sign-in did not finish. Start it again, or check the provider help.",
+      "limitation": "Outlook.com and Hotmail work. Microsoft 365 may work if your organization allows it. You approve the sign-in in your browser.",
       "retry_hint": "Press “Connect Microsoft” to start again.",
       "blocked": {
         "title": "Microsoft blocked the sign-in",
-        "body": "Microsoft 365 accounts need a tenant administrator to approve this app. Outlook.com personal accounts need a verified publisher. CleanYourMail cannot bypass either rule.",
-        "help": "Ask your administrator, or use a custom IMAP connection if your organization allows it."
+        "body": "Microsoft 365 accounts need a tenant administrator to approve this app. CleanYourMail cannot bypass that rule.",
+        "help": "Ask your administrator, or use a custom IMAP connection if your organization allows it.",
+        "it_message": "Your organization has not approved CleanYourMail. Forward this to your IT team: approve the app with ID {client_id} and the delegated permissions Mail.ReadWrite (and Mail.Send) in the Entra admin center → Enterprise applications.",
+        "it_message_no_id": "Your organization has not approved CleanYourMail. Forward this to your IT team: approve the app and the delegated permissions Mail.ReadWrite (and Mail.Send) in the Entra admin center → Enterprise applications."
       }
     },
     "yahoo": {
@@ -221,7 +224,7 @@
     },
     "custom": {
       "title": "Custom IMAP",
-      "intro": "Enter the IMAP host your provider gave you. CleanYourMail 1.3.0 always connects on port 993 with TLS; another port or STARTTLS needs a later sidecar release.",
+      "intro": "Enter the IMAP host your provider gave you. This app connects on port 993 with TLS.",
       "host": "Host",
       "auth_password": "Password",
       "fixed_port_tls": "Port 993 with TLS only. If your provider uses another port or STARTTLS, this build cannot connect yet.",
@@ -244,7 +247,8 @@
     },
     "replace": {
       "title": "Replace the existing connection?",
-      "body": "This config already belongs to {email}. Saving this account would replace that connection and its password. Replace it?"
+      "body": "This config already belongs to {email}. Saving this account would replace that connection and its password. Replace it?",
+      "body_transport": "This Outlook connection for {email} uses the old IMAP sign-in. Saving it will upgrade it to Microsoft sign-in and replace the saved password. Upgrade it?"
     }
   },
   "preferences": {
@@ -322,7 +326,10 @@
       "steps": {
         "scan": "1 Scan",
         "report": "2 Report",
-        "plan": "3 Plan"
+        "plan": "3 Plan",
+        "check": "4 Check",
+        "unsubscribe": "5 Unsubscribe",
+        "finish": "6 Finish"
       },
       "scan": {
         "title": "Step 1 · Scan your mailbox",
@@ -413,7 +420,28 @@
       "warning": "Unsubscribe asks the sender's server to remove you. It cannot be undone.",
       "spam_note": "Spam is never unsubscribed.",
       "manual_note": "Some senders only offer a manual link.",
-      "unavailable": "Unsubscribe is not available in this build. Apply only moves messages and never sends an unsubscribe request."
+      "unavailable": "You can unsubscribe after this batch is checked."
+    },
+    "unsub": {
+      "heading": "Step 5 · Unsubscribe",
+      "title": "Unsubscribe",
+      "cannot_undo": "Unsubscribing cannot be undone: the sender receives the request.",
+      "ready": "ready",
+      "skipped": "will be skipped",
+      "none": "There are no automatic unsubscribe requests for this batch.",
+      "manual_title": "These senders only offer a manual way. Do it yourself if you want; the app does not open them:",
+      "manual_item": "{domain}: {target}",
+      "graph_mailto": "On Outlook, email-based unsubscribe is off, so those senders are listed for you to do yourself.",
+      "send": "Unsubscribe from the selected",
+      "skip": "No, thanks",
+      "confirm": "Send {count} unsubscribe requests? This cannot be undone.",
+      "ambiguous": "These senders cannot be told apart safely. Select all of them, or unselect the similar ones too.",
+      "checking": "Checking what would be sent. Nothing is sent yet.",
+      "sending": "Sending unsubscribe requests…",
+      "skipping": "Skipping unsubscribe…",
+      "done": "Done. {sent} sent, {failed} failed.",
+      "none_selected": "Select at least one sender to unsubscribe from.",
+      "skip_done": "Nothing was sent."
     },
     "journal": "Journal",
     "journal_empty": "No runs yet.",
@@ -422,16 +450,82 @@
     "journal_run": "Run",
     "journal_messages": "Messages",
     "journal_ops": "Ops",
-    "close": "Close"
+    "close": "Close",
+    "batch": {
+      "next": "Continue with the next batch"
+    },
+    "check": {
+      "title": "Step 4 · Check the result",
+      "body": "We moved {count} messages into: {folders}. Open your mail app and look at those folders. Moved mail keeps its read or unread state, and every batch can be undone.",
+      "body_one": "We moved 1 message into: {folders}. Open your mail app and look at those folders. Moved mail keeps its read or unread state, and every batch can be undone.",
+      "body_generic": "Your last batch moved messages into the CleanYourMail folders. Open your mail app and look at them. Moved mail keeps its read or unread state, and every batch can be undone.",
+      "continue": "It looks right, continue",
+      "undo": "Undo this batch"
+    },
+    "table": {
+      "sender": "Sender",
+      "category": "Category",
+      "messages": "Messages",
+      "folder": "Folder",
+      "kept": "Kept (why)"
+    },
+    "kept": {
+      "too_recent": "{count} too recent to move",
+      "starred": "{count} starred",
+      "answered": "{count} already answered",
+      "protected": "{count} look important (orders, security, banking, personal)",
+      "protected_sender": "{count} from a sender you protected",
+      "important_in_group": "{count} kept because the same sender also sent something important",
+      "kept_by_category": "{count} personal or transactional, never moved",
+      "unknown_date": "{count} with a date that could not be read",
+      "no_sender": "{count} without a sender",
+      "no_headers": "{count} without sender headers",
+      "no_message_id": "{count} without a Message-ID, so a move could not be undone",
+      "low_confidence_spam": "{count} not clearly spam",
+      "already_junk": "{count} already in Junk",
+      "already_filed": "{count} already in the right folder",
+      "not_in_inbox": "{count} outside the inbox (Gmail archive only moves inbox mail)",
+      "policy": "{count} kept by your settings",
+      "group_limit": "{count} over the limit per sender for one run",
+      "run_limit": "{count} left for a later run (limit per run)",
+      "deferred": "{count} left for a later batch"
+    },
+    "folder": {
+      "archive": "Archive",
+      "junk": "Junk"
+    },
+    "finish": {
+      "title": "Step 6 — Finish",
+      "done": "Nothing is left to move. Scan again later to catch new mail.",
+      "rules_button": "Save rules for new mail",
+      "saving": "Saving the rules…",
+      "rules_saved": "Saved {count} filters to {path}.",
+      "rules_gmail_help": "In Gmail: create the labels first, then Settings → Filters → Import filters.",
+      "rules_sieve_help": "In your mail provider, import this Sieve file in the filters or Sieve settings. Create the folders first.",
+      "rules_none": "No moved senders are recorded yet, so there are no rules to save.",
+      "rules_outlook": "For new mail, add one rule per CleanYourMail folder in Outlook: Settings → Mail → Rules → Add new rule. Condition: From, and add the senders that went to that folder. Action: Move to, and pick the folder. Never choose an action that deletes.",
+      "rules_manual": "For new mail, create one filter per CleanYourMail folder in your provider's settings: mail from those senders moves to that folder. Never choose an action that deletes.",
+      "run_line": "Batch {batch}: {count} messages moved (run {run})",
+      "run_line_one": "Batch {batch}: 1 message moved (run {run})",
+      "run_undone": "Batch {batch}: {count} messages moved, then undone (run {run})",
+      "run_undone_one": "Batch {batch}: 1 message moved, then undone (run {run})",
+      "scan": "Scan for new mail",
+      "undo": "Undo",
+      "runs_journal": "Earlier batches are in the journal; each one can be undone there.",
+      "remove_microsoft_access": "When you are done, remove CleanYourMail under Privacy → Apps and services in your Microsoft account. A later undo will need a new sign-in.",
+      "remove_app_password": "When you are done, remove the CleanYourMail app password in your account's security settings. A later undo will need a new app password."
+    }
   },
   "apply": {
     "title": "Applying your plan",
     "running": "Moving messages…",
     "done": "Done. {count} messages moved.",
+    "done_one": "Done. 1 message moved.",
     "failed": "The run stopped before finishing.",
     "failed_undo": "You can undo the messages that were already moved.",
     "partial": "Some messages were skipped. The messages that were moved are journaled and can be undone.",
     "confirm": "Apply this plan and move up to {count} messages? You can undo the run afterwards.",
+    "confirm_one": "Apply this plan and move 1 message? You can undo the run afterwards.",
     "id": "Run {run}"
   },
   "errors": {
@@ -454,14 +548,32 @@
     "plan": "The plan could not be built. Run a scan and a report first.",
     "apply": "The plan could not be applied. Check the connection and try again.",
     "journal": "The journal could not be read.",
+    "unsubscribe": "The unsubscribe step could not finish. Check the connection and try again.",
     "undo": "The run could not be undone. Check the connection and try again.",
     "config_missing": "Finish connecting your mailbox first.",
     "unknown": "Unexpected error.",
     "close": "Close",
     "retry": "Try again",
-    "cli_version": "The CleanYourMail helper is not version 1.3.0. Reinstall the app with its bundled helper.",
+    "cli_version": "The CleanYourMail helper is not version 2.0.1. Reinstall the app with its bundled helper.",
     "unsafe_url": "Only secure https:// links can be opened.",
-    "settings_write": "The app could not save your account settings. Check that your user profile is writable."
+    "settings_write": "The app could not save your account settings. Check that your user profile is writable.",
+    "code": {
+      "config_missing": "Finish connecting your mailbox first.",
+      "config_invalid": "The CleanYourMail settings file has a value it cannot read. Connect your mailbox again.",
+      "secret_missing": "The app password is missing. Go back to Connect and save it again.",
+      "auth_failed": "Your mail provider refused the login. Check the app password, or create a new one.",
+      "imap_disabled": "Your provider has IMAP turned off for this account. Turn it on in your mail settings, then try again.",
+      "signin_needed": "The Microsoft sign-in is missing or expired. Go back to Connect and sign in again.",
+      "consent_blocked": "Your organization has not approved CleanYourMail. The Connect page shows a message to forward to your IT team.",
+      "throttled": "Microsoft is limiting requests for now. Wait a few minutes and try again.",
+      "folder_missing": "A folder CleanYourMail needs does not exist. Run the connection test again.",
+      "uidvalidity_changed": "Your mailbox changed since this plan was made. Scan again and make a new plan.",
+      "plan_other_account": "This plan belongs to another account. Scan again and make a new plan.",
+      "plan_invalid": "The plan is missing or damaged. Make a new plan.",
+      "locked": "Another CleanYourMail task is changing this mailbox. Wait for it to finish, then try again.",
+      "unsafe_target": "An unsubscribe address was not safe to contact, so nothing was sent to it."
+    },
+    "rules": "The rules could not be saved. Check the file location and try again."
   },
   "installer": {
     "app_name": "CleanYourMail",

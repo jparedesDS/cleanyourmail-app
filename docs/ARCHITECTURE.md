@@ -20,7 +20,7 @@
                v
 ┌──────────────────────────────┐
 │ frozen cym-cli.exe           │
-│ CleanYourMail 1.3.0 sidecar  │
+│ CleanYourMail 2.0.1 sidecar  │
 └──────────────┬───────────────┘
                │ IMAP / SMTP
                v
@@ -29,7 +29,7 @@
 └──────────────────────────────┘
 ```
 
-The app does not speak IMAP, plan moves, write the journal or unsubscribe. The CLI does. The app is
+The app does not speak IMAP, plan moves, write the journal or send unsubscribe requests. The CLI does; the app only asks for a dry run first and for one confirmation before the CLI sends anything. The app is
 a native view and a process wrapper around the frozen sidecar.
 
 ## Components
@@ -38,14 +38,16 @@ a native view and a process wrapper around the frozen sidecar.
 |---|---|
 | `src/cleanyourmail_app/__main__.py` | `python -m cleanyourmail_app`; prints `--version` before importing Qt. |
 | `src/cleanyourmail_app/app.py` | Builds `QApplication`, the translator, `SettingsStore`, `AppServices` and `MainWindow`. |
-| `src/cleanyourmail_app/version.py` | Single source of the app version (`0.6.1`). |
+| `src/cleanyourmail_app/version.py` | Single source of the app version (`0.7.0`). |
 | `src/cleanyourmail_app/ui/main_window.py` | Window chrome, progress rail, page stack, navigation, header language switch, the Feedback button and the Updates button/banner. |
 | `src/cleanyourmail_app/ui/pages/provider.py` | Seven provider cards, email validation, account handoff. |
 | `src/cleanyourmail_app/ui/pages/connect.py` | App-password save, doctor, custom host, Outlook device-code UI, Cancel and sensitive-state clearing. |
 | `src/cleanyourmail_app/ui/pages/preferences.py` | Categories, mode, protections, limits, Advanced paths and language; writes the policy through `ConfigService`. |
-| `src/cleanyourmail_app/ui/pages/review.py` | Scan/report/plan rendering, review gate, apply, journal and undo. |
+| `src/cleanyourmail_app/ui/pages/review.py` | The six review steps (scan, report, plan, check, unsubscribe, finish): scan/report/plan rendering, review gate, apply of one batch, journal and undo, and `resume`/`follow_status`, which show the step `status --json` points at. |
+| `src/cleanyourmail_app/ui/pages/review_steps.py` | Widgets for the later steps: the per-sender table, Check, Unsubscribe and Finish (rules and close-out). Built only from existing wizard components. |
 | `src/cleanyourmail_app/ui/widgets/` | Provider card widget. |
 | `src/cleanyourmail_app/ui/dialogs/feedback.py` | Opt-in feedback dialog: type, message, editable checklist, optional contact, consent and localized status. |
+| `src/cleanyourmail_app/domain/flow.py` | Pure mapping from the CLI's `status --json` `next_step` to an app page and review step, the six `REVIEW_STEPS`, `BATCH_SENDERS = 5`, the rules file format per provider and the unsubscribe `--group` rule. |
 | `src/cleanyourmail_app/domain/` | Provider catalog, settings/preferences models, plan constants and the feedback checklist/payload rules. |
 | `src/cleanyourmail_app/services/cli.py` | Locates and runs the sidecar, appends `--json`, parses JSON, verifies the pinned version, supports cancellation. |
 | `src/cleanyourmail_app/services/config.py` | Creates the TOML through `init`, refuses a different account/host, maps `--force`, reads `password_file` and `state_dir`, edits only known policy keys. |
@@ -94,7 +96,7 @@ The trade-off is that fine-grained progress is not streamed yet. A future sideca
 ## Request flow
 
 1. The provider page saves the account in `SettingsStore` and hands provider/email to Connect.
-2. Connect calls `CliClient.verify_version()`; a build other than `CleanYourMail 1.3.0` is refused.
+2. Connect calls `CliClient.verify_version()`; a build other than `CleanYourMail 2.0.1` is refused.
 3. Connect calls `ConfigService.ensure()`. An existing config for another email or IMAP host raises
    `ConfigMismatchError`; the app asks before running `init --force`.
 4. The app writes the app password to `ConfigService.password_file()` — the path the CLI config
@@ -102,11 +104,24 @@ The trade-off is that fine-grained progress is not streamed yet. A future sideca
 5. `doctor` runs in a worker thread; a success advances to Preferences.
 6. Preferences writes `[scan]`/`[policy]` values line by line, preserving comments and every other
    section, then advances to Review.
-7. Review runs `scan`, `report` and `plan` in workers. Apply stays disabled until a plan has at
+7. Review has six steps: scan, report, plan, check, unsubscribe and finish. `scan` covers the whole
+   inbox; `report` and `plan` run in workers, and the plan asks for a batch of the 5 largest
+   senders (`plan --senders 5`) with a per-sender table. Apply stays disabled until the plan has at
    least one move and the review checkbox is checked.
-8. Apply runs `apply <plan> --yes --action move --limit <n>`; a new apply is refused for the same
-   plan. The journal dialog lists runs and undo passes the full run id after confirmation.
-9. Outlook uses the sidecar's device flow. Cancel terminates a running `--wait` child; a late result
+8. Apply runs `apply <plan> --yes --action move` after a confirmation dialog. No `--limit` is sent:
+   the reviewed batch is the unit, and the move limits come from the CLI policy. A new apply is
+   refused for the same plan. The page then shows Check; the journal dialog lists runs and undo
+   passes the full run id after confirmation.
+9. The loop is driven by `status --json`. Continuing from Check scans again, then the page asks
+   `status` for `next_step` and `domain/flow.py` maps it: `next_batch`, `plan` and `review_plan`
+   show Plan, `verify_folder` shows Check, `unsubscribe` shows Unsubscribe (a dry run first; sending
+   is a separate, confirmed call and Skip is another), and `rules`, `close_out` and `done` show
+   Finish. Apply itself never unsubscribes.
+10. On start, `MainWindow.resume_from_status` calls `status` when an email and a config file exist.
+    If the account matches, `next_step` takes the person to Connect or to Review, where
+    `ReviewPage.resume` opens the right step. It never applies anything, and a failure changes
+    nothing.
+11. Outlook uses the sidecar's device flow. Cancel terminates a running `--wait` child; a late result
    is ignored by the page's epoch guard.
 
 ## Feedback flow
@@ -177,7 +192,7 @@ Startup timer / Updates button
   `%SystemRoot%\System32` tools, fails closed when `tasklist`/`find` cannot report, and writes a
   start marker so the app only quits after the helper is known to be running. It leaves the
   installer for diagnosis if the install fails.
-- The installer is unsigned in 0.6.1. SHA-256 is integrity, not publisher authentication; code
+- The installer is unsigned in 0.7.0. SHA-256 is integrity, not publisher authentication; code
   signing is the next security step, and Windows SmartScreen may warn.
 - The automatic check never installs anything. Only **Install update** plus the confirmation starts
   the download and verification; the helper runs only after both succeed. A failed check is silent

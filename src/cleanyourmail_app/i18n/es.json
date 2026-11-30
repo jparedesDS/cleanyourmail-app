@@ -121,7 +121,7 @@
       "pass": "Probado",
       "partial": "Con límites",
       "documented": "Documentado",
-      "pass_detail": "Validado con CleanYourMail 1.3.0.",
+      "pass_detail": "Validado con CleanYourMail 2.0.1.",
       "partial_detail": "Funciona con límites. Lee la nota antes de conectar.",
       "documented_detail": "Sigue la documentación del proveedor; aún no se ha probado en real."
     },
@@ -131,7 +131,7 @@
     },
     "outlook": {
       "label": "Outlook / Microsoft 365",
-      "note": "Microsoft 365 necesita consentimiento del administrador; Outlook.com personal necesita un editor verificado."
+      "note": "Outlook.com y Hotmail funcionan. Microsoft 365 puede funcionar si tu organización lo permite."
     },
     "yahoo": {
       "label": "Yahoo",
@@ -192,11 +192,14 @@
       "cancelled": "El inicio de sesión se canceló en CleanYourMail. Si ya se aprobó en Microsoft, el asistente puede terminar en segundo plano, pero esta app no usará ese resultado.",
       "expired": "El inicio de sesión de Microsoft caducó, se rechazó o se revocó. Inícialo de nuevo.",
       "failed": "El inicio de sesión de Microsoft no terminó. Inícialo de nuevo o consulta la ayuda del proveedor.",
+      "limitation": "Outlook.com y Hotmail funcionan. Microsoft 365 puede funcionar si tu organización lo permite. Apruebas el inicio de sesión en tu navegador.",
       "retry_hint": "Pulsa «Conectar Microsoft» para empezar de nuevo.",
       "blocked": {
         "title": "Microsoft bloqueó el inicio de sesión",
-        "body": "Las cuentas de Microsoft 365 necesitan que un administrador apruebe esta app. Las cuentas personales de Outlook.com necesitan un editor verificado. CleanYourMail no puede saltarse ninguna de las dos reglas.",
-        "help": "Pide ayuda a tu administrador o usa una conexión IMAP personalizada si tu organización lo permite."
+        "body": "Las cuentas de Microsoft 365 necesitan que un administrador apruebe esta app. CleanYourMail no puede saltarse esa regla.",
+        "help": "Pide ayuda a tu administrador o usa una conexión IMAP personalizada si tu organización lo permite.",
+        "it_message": "Tu organización no ha aprobado CleanYourMail. Reenvía esto a tu equipo de TI: que aprueben la app con el ID {client_id} y los permisos delegados Mail.ReadWrite (y Mail.Send) en el centro de administración de Entra → Aplicaciones empresariales.",
+        "it_message_no_id": "Tu organización no ha aprobado CleanYourMail. Reenvía esto a tu equipo de TI: que aprueben la app y los permisos delegados Mail.ReadWrite (y Mail.Send) en el centro de administración de Entra → Aplicaciones empresariales."
       }
     },
     "yahoo": {
@@ -221,7 +224,7 @@
     },
     "custom": {
       "title": "IMAP personalizado",
-      "intro": "Escribe el host IMAP que te dio tu proveedor. CleanYourMail 1.3.0 siempre conecta por el puerto 993 con TLS; otro puerto o STARTTLS necesita una versión posterior del sidecar.",
+      "intro": "Escribe el host IMAP que te dio tu proveedor. Esta app conecta por el puerto 993 con TLS.",
       "host": "Host",
       "auth_password": "Contraseña",
       "fixed_port_tls": "Solo puerto 993 con TLS. Si tu proveedor usa otro puerto o STARTTLS, esta versión aún no puede conectar.",
@@ -244,7 +247,8 @@
     },
     "replace": {
       "title": "¿Reemplazar la conexión existente?",
-      "body": "Esta configuración ya pertenece a {email}. Guardar esta cuenta reemplazaría esa conexión y su contraseña. ¿Reemplazarla?"
+      "body": "Esta configuración ya pertenece a {email}. Guardar esta cuenta reemplazaría esa conexión y su contraseña. ¿Reemplazarla?",
+      "body_transport": "Esta conexión de Outlook para {email} usa el inicio de sesión IMAP antiguo. Al guardarla se actualizará al inicio de sesión de Microsoft y se reemplazará la contraseña guardada. ¿Actualizarla?"
     }
   },
   "preferences": {
@@ -322,7 +326,10 @@
       "steps": {
         "scan": "1 Escanear",
         "report": "2 Informe",
-        "plan": "3 Plan"
+        "plan": "3 Plan",
+        "check": "4 Comprobar",
+        "unsubscribe": "5 Bajas",
+        "finish": "6 Final"
       },
       "scan": {
         "title": "Paso 1 · Escanea tu buzón",
@@ -413,7 +420,28 @@
       "warning": "La baja pide al servidor del remitente que te quite. No se puede deshacer.",
       "spam_note": "El spam nunca se da de baja.",
       "manual_note": "Algunos remitentes solo ofrecen un enlace manual.",
-      "unavailable": "Darse de baja no está disponible en esta versión. Aplicar solo mueve mensajes y nunca envía una solicitud de baja."
+      "unavailable": "Podrás darte de baja cuando este lote esté comprobado."
+    },
+    "unsub": {
+      "heading": "Paso 5 · Darse de baja",
+      "title": "Darse de baja",
+      "cannot_undo": "Darse de baja no se puede deshacer: el remitente recibe la solicitud.",
+      "ready": "lista",
+      "skipped": "se omitirá",
+      "none": "No hay solicitudes de baja automáticas para este lote.",
+      "manual_title": "Estos remitentes solo ofrecen una vía manual. Hazlo tú si quieres; la aplicación no los abre:",
+      "manual_item": "{domain}: {target}",
+      "graph_mailto": "En Outlook la baja por correo está desactivada, así que esos remitentes se muestran para que lo hagas tú.",
+      "send": "Darme de baja de los seleccionados",
+      "skip": "No, gracias",
+      "confirm": "¿Enviar {count} solicitudes de baja? No se puede deshacer.",
+      "ambiguous": "No se puede distinguir con seguridad entre estos remitentes. Selecciónalos todos o desmarca también los parecidos.",
+      "checking": "Comprobando qué se enviaría. Todavía no se envía nada.",
+      "sending": "Enviando solicitudes de baja…",
+      "skipping": "Omitiendo la baja…",
+      "done": "Listo. {sent} enviadas, {failed} con error.",
+      "none_selected": "Selecciona al menos un remitente del que darte de baja.",
+      "skip_done": "No se envió nada."
     },
     "journal": "Diario",
     "journal_empty": "Aún no hay ejecuciones.",
@@ -422,16 +450,82 @@
     "journal_run": "Ejecución",
     "journal_messages": "Mensajes",
     "journal_ops": "Operaciones",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "batch": {
+      "next": "Continuar con el siguiente lote"
+    },
+    "check": {
+      "title": "Paso 4 · Comprueba el resultado",
+      "body": "Movimos {count} mensajes a: {folders}. Abre tu aplicación de correo y mira esas carpetas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
+      "body_one": "Movimos 1 mensaje a: {folders}. Abre tu aplicación de correo y mira esas carpetas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
+      "body_generic": "Tu último lote movió mensajes a las carpetas de CleanYourMail. Abre tu aplicación de correo y míralas. El correo movido conserva su estado de leído o sin leer, y cada lote se puede deshacer.",
+      "continue": "Está bien, continuar",
+      "undo": "Deshacer este lote"
+    },
+    "table": {
+      "sender": "Remitente",
+      "category": "Categoría",
+      "messages": "Mensajes",
+      "folder": "Carpeta",
+      "kept": "Se quedan (motivo)"
+    },
+    "kept": {
+      "too_recent": "{count} demasiado recientes para mover",
+      "starred": "{count} con estrella",
+      "answered": "{count} ya respondidos",
+      "protected": "{count} parecen importantes (pedidos, seguridad, banca, personales)",
+      "protected_sender": "{count} de un remitente que protegiste",
+      "important_in_group": "{count} se quedan porque el mismo remitente envió algo importante",
+      "kept_by_category": "{count} personales o transaccionales, nunca se mueven",
+      "unknown_date": "{count} con una fecha que no se pudo leer",
+      "no_sender": "{count} sin remitente",
+      "no_headers": "{count} sin cabeceras de remitente",
+      "no_message_id": "{count} sin Message-ID, así que no se podría deshacer el movimiento",
+      "low_confidence_spam": "{count} que no son claramente spam",
+      "already_junk": "{count} ya están en Correo no deseado",
+      "already_filed": "{count} ya están en la carpeta correcta",
+      "not_in_inbox": "{count} fuera de la bandeja de entrada (el archivo de Gmail solo mueve correo de la bandeja)",
+      "policy": "{count} se quedan según tus ajustes",
+      "group_limit": "{count} por encima del límite por remitente en una ejecución",
+      "run_limit": "{count} para una ejecución posterior (límite por ejecución)",
+      "deferred": "{count} para un lote posterior"
+    },
+    "folder": {
+      "archive": "Archivo",
+      "junk": "Correo no deseado"
+    },
+    "finish": {
+      "title": "Paso 6 — Final",
+      "done": "No queda nada por mover. Vuelve a escanear más adelante para atrapar el correo nuevo.",
+      "rules_button": "Guardar reglas para el correo nuevo",
+      "saving": "Guardando las reglas…",
+      "rules_saved": "Se guardaron {count} filtros en {path}.",
+      "rules_gmail_help": "En Gmail: crea primero las etiquetas y luego ve a Configuración → Filtros → Importar filtros.",
+      "rules_sieve_help": "En tu proveedor de correo, importa este archivo Sieve en los filtros o en la configuración de Sieve. Crea antes las carpetas.",
+      "rules_none": "Todavía no hay remitentes movidos registrados, así que no hay reglas que guardar.",
+      "rules_outlook": "Para el correo nuevo, agrega en Outlook una regla por cada carpeta de CleanYourMail: Configuración → Correo → Reglas → Agregar nueva regla. Condición: De, y añade los remitentes que fueron a esa carpeta. Acción: Mover a, y elige la carpeta. Nunca elijas una acción que elimine.",
+      "rules_manual": "Para el correo nuevo, crea un filtro por cada carpeta de CleanYourMail en la configuración de tu proveedor: el correo de esos remitentes se mueve a esa carpeta. Nunca elijas una acción que elimine.",
+      "run_line": "Lote {batch}: {count} mensajes movidos (ejecución {run})",
+      "run_line_one": "Lote {batch}: 1 mensaje movido (ejecución {run})",
+      "run_undone": "Lote {batch}: {count} mensajes movidos; ya se deshizo (ejecución {run})",
+      "run_undone_one": "Lote {batch}: 1 mensaje movido; ya se deshizo (ejecución {run})",
+      "scan": "Escanear correo nuevo",
+      "undo": "Deshacer",
+      "runs_journal": "Los lotes anteriores están en el diario; allí se puede deshacer cada uno.",
+      "remove_microsoft_access": "Cuando termines, quita CleanYourMail en Privacidad → Aplicaciones y servicios de tu cuenta de Microsoft. Para deshacer más adelante tendrás que iniciar sesión de nuevo.",
+      "remove_app_password": "Cuando termines, quita la contraseña de aplicación de CleanYourMail en la configuración de seguridad de tu cuenta. Para deshacer más adelante necesitarás una contraseña de aplicación nueva."
+    }
   },
   "apply": {
     "title": "Aplicando tu plan",
     "running": "Moviendo mensajes…",
     "done": "Listo. Se movieron {count} mensajes.",
+    "done_one": "Listo. Se movió 1 mensaje.",
     "failed": "La ejecución se detuvo antes de terminar.",
     "failed_undo": "Puedes deshacer los mensajes que ya se movieron.",
     "partial": "Algunos mensajes se omitieron. Los mensajes que sí se movieron quedan en el diario y se pueden deshacer.",
     "confirm": "¿Aplicar este plan y mover hasta {count} mensajes? Después podrás deshacer la ejecución.",
+    "confirm_one": "¿Aplicar este plan y mover 1 mensaje? Después podrás deshacer la ejecución.",
     "id": "Ejecución {run}"
   },
   "errors": {
@@ -454,14 +548,32 @@
     "plan": "No se pudo crear el plan. Ejecuta un escaneo y un informe primero.",
     "apply": "No se pudo aplicar el plan. Revisa la conexión e inténtalo de nuevo.",
     "journal": "No se pudo leer el diario.",
+    "unsubscribe": "El paso de baja no se pudo completar. Revisa la conexión e inténtalo de nuevo.",
     "undo": "No se pudo deshacer la ejecución. Revisa la conexión e inténtalo de nuevo.",
     "config_missing": "Primero termina de conectar tu buzón.",
     "unknown": "Error inesperado.",
     "close": "Cerrar",
     "retry": "Reintentar",
-    "cli_version": "El asistente de CleanYourMail no es la versión 1.3.0. Reinstala la app con su asistente incluido.",
+    "cli_version": "El asistente de CleanYourMail no es la versión 2.0.1. Reinstala la app con su asistente incluido.",
     "unsafe_url": "Solo se pueden abrir enlaces https:// seguros.",
-    "settings_write": "La app no pudo guardar los ajustes de tu cuenta. Comprueba que tu perfil de usuario permita escribir."
+    "settings_write": "La app no pudo guardar los ajustes de tu cuenta. Comprueba que tu perfil de usuario permita escribir.",
+    "code": {
+      "config_missing": "Primero termina de conectar tu buzón.",
+      "config_invalid": "El archivo de ajustes de CleanYourMail tiene un valor que no se puede leer. Conecta tu buzón otra vez.",
+      "secret_missing": "Falta la contraseña de aplicación. Vuelve a Conectar y guárdala de nuevo.",
+      "auth_failed": "Tu proveedor de correo rechazó el inicio de sesión. Revisa la contraseña de aplicación o crea una nueva.",
+      "imap_disabled": "Tu proveedor tiene IMAP desactivado para esta cuenta. Actívalo en los ajustes de tu correo y vuelve a intentarlo.",
+      "signin_needed": "Falta el inicio de sesión de Microsoft o ya caducó. Vuelve a Conectar e inicia sesión de nuevo.",
+      "consent_blocked": "Tu organización no ha aprobado CleanYourMail. La página Conectar muestra un mensaje para enviar a tu equipo de TI.",
+      "throttled": "Microsoft está limitando las solicitudes por ahora. Espera unos minutos y vuelve a intentarlo.",
+      "folder_missing": "No existe una carpeta que CleanYourMail necesita. Ejecuta de nuevo la prueba de conexión.",
+      "uidvalidity_changed": "Tu buzón cambió desde que se hizo este plan. Vuelve a escanear y crea un plan nuevo.",
+      "plan_other_account": "Este plan pertenece a otra cuenta. Vuelve a escanear y crea un plan nuevo.",
+      "plan_invalid": "Falta el plan o está dañado. Crea un plan nuevo.",
+      "locked": "Otra tarea de CleanYourMail está cambiando este buzón. Espera a que termine y vuelve a intentarlo.",
+      "unsafe_target": "Una dirección para darse de baja no era segura, así que no se le envió nada."
+    },
+    "rules": "No se pudieron guardar las reglas. Revisa la ubicación del archivo e inténtalo de nuevo."
   },
   "installer": {
     "app_name": "CleanYourMail",

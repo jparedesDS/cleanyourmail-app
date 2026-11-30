@@ -19,6 +19,7 @@ from cleanyourmail_app.services.cli import (
     CliError,
     CliVersionMismatch,
     find_sidecar,
+    parse_json_lines,
 )
 
 FAKE_CLI = Path(__file__).parent / "fixtures" / "fake_cli.py"
@@ -141,9 +142,9 @@ def test_json_failure_wins_over_a_zero_exit(fake: FakeCli):
 
 
 def test_version_reads_the_sidecar_line(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
 
-    assert fake.client().version() == "CleanYourMail 1.3.0"
+    assert fake.client().version() == "CleanYourMail 2.0.1"
     assert fake.recorded_argv() == ["--version"]
 
 
@@ -162,19 +163,19 @@ def test_version_uses_a_short_local_timeout(monkeypatch: pytest.MonkeyPatch):
         seen["argv"] = argv
         seen["timeout"] = timeout
         return subprocess.CompletedProcess(
-            argv, 0, "CleanYourMail 1.3.0\n", ""
+            argv, 0, "CleanYourMail 2.0.1\n", ""
         )
 
     monkeypatch.setattr(client, "_execute", fake_execute)
 
-    assert client.version() == "CleanYourMail 1.3.0"
+    assert client.version() == "CleanYourMail 2.0.1"
     assert seen["argv"] == ["cym-cli", "--version"]
     assert seen["timeout"] == VERSION_TIMEOUT
     assert VERSION_TIMEOUT <= 5
 
 
 def test_cached_version_appears_after_a_verified_read(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
     client = fake.client()
 
     assert client.cached_version is None
@@ -239,7 +240,7 @@ def test_no_secret_is_passed_in_argv_or_output(fake: FakeCli, tmp_path: Path):
     assert set(client.env) == set(os.environ) | {"CYM_PASSWORD"}
 
 def test_verify_version_caches_a_success(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
 
     class CountingClient(CliClient):
         def __init__(self) -> None:
@@ -295,6 +296,156 @@ def test_run_cancels_a_slow_sidecar_and_returns_a_normalized_result():
     assert result["data"] == {}
 
 def test_print_version_returns_the_sidecar_line(fake: FakeCli):
-    fake.respond("CleanYourMail 1.3.0\n")
+    fake.respond("CleanYourMail 2.0.1\n")
 
     assert fake.client().print_version() == EXPECTED_CLI_VERSION
+
+
+def test_the_pinned_sidecar_is_2_0_1():
+    assert EXPECTED_CLI_VERSION == "CleanYourMail 2.0.1"
+
+
+def test_json_lines_return_every_object_and_the_last_is_the_data(fake):
+    fake.respond(
+        '{"user_code": "ABC"}\n{"error": "x", "code": "consent_blocked"}\n',
+        exit_code=2,
+    )
+    result = fake.client().run(["connect", "outlook", "--wait"])
+    assert result["data"] == {"error": "x", "code": "consent_blocked"}
+    assert result["ok"] is False and result["code"] == "consent_blocked"
+
+
+def test_an_indented_document_is_still_one_object():
+    assert parse_json_lines('{\n  "a": 1\n}\n') == [{"a": 1}]
+
+
+def test_non_object_and_non_json_lines_are_dropped():
+    assert parse_json_lines('progress...\n[1]\n{"a": 1}\n"x"\n') == [{"a": 1}]
+
+
+def test_the_code_falls_back_to_the_stderr_prefix(fake):
+    fake.respond("", exit_code=2, stderr="Error [locked]: Another command is running\n")
+    assert fake.client().run(["apply"])["code"] == "locked"
+
+
+def test_a_successful_run_has_no_code(fake):
+    fake.respond('{"ok": true}')
+    assert fake.client().run(["validate"])["code"] is None
+
+
+# -- 2.0 typed helpers -------------------------------------------------------
+
+sys.path.insert(0, str(Path(__file__).parent / "fixtures"))
+from cli2 import UNSUB_PREVIEW  # noqa: E402
+from scripted_cli import ScriptedCli  # noqa: E402
+
+from cleanyourmail_app.services.cli import SCAN_TIMEOUT  # noqa: E402
+
+
+def test_scan_defaults_to_the_whole_inbox(fake):
+    fake.client().scan()
+    assert fake.recorded_argv() == ["scan", "--days", "0", "--json"]
+
+
+@pytest.mark.parametrize("days", [-1, True, "5", None])
+def test_scan_refuses_a_bad_window(fake, days):
+    with pytest.raises(ValueError):
+        fake.client().scan(days)
+
+
+def test_scan_timeout_covers_a_large_inbox():
+    assert SCAN_TIMEOUT >= 3600
+
+
+def test_plan_passes_senders(fake):
+    fake.client().plan("folders", ["newsletter"], senders=5)
+    assert fake.recorded_argv()[-3:] == ["--senders", "5", "--json"]
+
+
+@pytest.mark.parametrize("senders", [0, -2, True])
+def test_plan_refuses_a_bad_senders_count(fake, senders):
+    with pytest.raises(ValueError):
+        fake.client().plan("folders", ["newsletter"], senders=senders)
+
+
+def test_plan_without_senders_sends_no_flag(fake):
+    fake.client().plan("folders", ["newsletter"])
+    assert "--senders" not in fake.recorded_argv()
+
+
+def test_apply_without_a_limit_moves_the_whole_batch(fake):
+    fake.client().apply("p.json")
+    assert "--limit" not in fake.recorded_argv()
+
+
+def test_status_and_doctor_argv(fake):
+    fake.client().status()
+    assert fake.recorded_argv() == ["status", "--json"]
+    fake.client().doctor()
+    assert fake.recorded_argv() == ["doctor", "--json"]
+
+
+def test_unsubscribe_preview_treats_exit_3_as_a_dry_run(fake):
+    fake.respond(json.dumps(UNSUB_PREVIEW), exit_code=3)
+    result = fake.client().unsubscribe_preview()
+    assert fake.recorded_argv() == ["unsubscribe", "--json"]
+    assert result["ok"] is True and result["data"]["dry_run"] is True
+    assert result["code"] is None and result["exit_code"] == 3
+
+
+def test_exit_3_without_a_dry_run_payload_is_a_failure(fake):
+    fake.respond("{}", exit_code=3)
+    assert fake.client().unsubscribe_preview()["ok"] is False
+
+
+def test_apply_without_yes_exit_3_stays_a_failure(fake):
+    fake.respond(json.dumps(UNSUB_PREVIEW), exit_code=3)
+    assert fake.client().run(["apply", "p.json"])["ok"] is False
+
+
+def test_unsubscribe_send_passes_yes_and_each_group(fake):
+    fake.client().unsubscribe_send(["a@x.com", "list.y"])
+    assert fake.recorded_argv() == [
+        "unsubscribe", "--yes", "--group", "a@x.com", "--group", "list.y", "--json",
+    ]
+
+
+def test_unsubscribe_send_without_groups_sends_all(fake):
+    fake.client().unsubscribe_send()
+    assert fake.recorded_argv() == ["unsubscribe", "--yes", "--json"]
+
+
+@pytest.mark.parametrize("group", ["--skip", "", "  "])
+def test_unsubscribe_send_refuses_a_flag_like_group(fake, group):
+    with pytest.raises(ValueError):
+        fake.client().unsubscribe_send([group])
+
+
+def test_unsubscribe_skip_argv(fake):
+    fake.client().unsubscribe_skip()
+    assert fake.recorded_argv() == ["unsubscribe", "--skip", "--json"]
+
+
+def test_rules_from_journal_argv(fake, tmp_path):
+    out = tmp_path / "filters.xml"
+    fake.client().rules("gmail", out)
+    assert fake.recorded_argv() == [
+        "rules", "--from-journal", "--format", "gmail", "--out", str(out), "--json",
+    ]
+
+
+def test_rules_refuses_an_unknown_format_or_empty_path(fake, tmp_path):
+    with pytest.raises(ValueError):
+        fake.client().rules("outlook", tmp_path / "x")
+    with pytest.raises(ValueError):
+        fake.client().rules("sieve", "")
+
+
+def test_scripted_cli_records_calls_and_returns_results():
+    cli = ScriptedCli()
+    assert cli.plan("folders", ["promo"], senders=3)["ok"] is True
+    assert cli.calls[-1] == ("plan", "folders", ["promo"], 3, None)
+    cli.results["status"] = lambda config: {"ok": False, "seen": config}
+    assert cli.status(config_path="c")["seen"] == "c"
+    assert cli.calls[-1] == ("status", "c")
+    assert cli.unsubscribe_preview()["data"]["dry_run"] is True

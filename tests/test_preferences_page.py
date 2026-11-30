@@ -190,8 +190,8 @@ def test_protections_and_limits_start_at_the_safe_values(page):
     assert page.starred_check.isChecked() is True
     assert page.answered_check.isChecked() is True
     assert page.min_age_spin.value() == 30
-    assert page.max_moves_spin.value() == 50
-    assert page.max_per_group_spin.value() == 100
+    assert page.max_moves_spin.value() == 500
+    assert page.max_per_group_spin.value() == 200
     assert page.continue_button.isEnabled() is True
 
 
