@@ -266,3 +266,20 @@ def test_a_missing_sign_in_asks_to_connect_again(window_factory, qtbot):
     qtbot.wait(100)
     assert window.current_page_key() == "connect"
     assert not [c for c in cli.calls if c[0] == "run"]
+
+
+def test_an_unknown_saved_provider_stays_on_the_provider_page(window_factory):
+    window, _ = window_factory(
+        AppSettings(provider="nope", email="me@gmail.com"), _ok("connect")
+    )
+    assert window.current_page_key() == "provider"
+    assert window.pending_provider is None
+
+
+def test_the_account_match_trims_both_sides(window_factory):
+    window, _ = window_factory(SAVED, _ok("plan"))
+    window.show_page("provider")
+    padded = AppSettings(provider="gmail", email="  Me@Gmail.com ")
+    window.settings.load = lambda: padded
+    window._on_status_resumed(_ok("plan", account=" me@gmail.com	"))
+    assert window.current_page_key() == "review"
