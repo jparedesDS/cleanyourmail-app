@@ -130,12 +130,13 @@ def consent_client_id(source: object) -> str:
         data.get("error") if isinstance(data, dict) else None,
         source.get("stderr"),
     ]
+    texts = [text for text in texts if isinstance(text, str)]
+    # A backtick-wrapped ID in any source beats a bare GUID in an earlier one.
     for text in texts:
-        if not isinstance(text, str):
-            continue
         quoted = _QUOTED_GUID.findall(text)
         if quoted:
             return quoted[-1]
+    for text in texts:
         found = _GUID.findall(text)
         if found:
             return found[-1]

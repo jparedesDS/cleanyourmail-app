@@ -869,6 +869,16 @@ def test_the_quoted_client_id_wins_over_trace_and_correlation_ids():
     assert consent_client_id(result) == CLIENT_ID
 
 
+def test_a_quoted_id_in_stderr_beats_a_bare_guid_in_the_json_error():
+    trace = "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb"
+    result = {
+        "data": {"error": f"AADSTS65001 Trace ID: {trace}"},
+        "stderr": f"Error [consent_blocked]: approve the app with ID `{CLIENT_ID}`",
+    }
+
+    assert consent_client_id(result) == CLIENT_ID
+
+
 def test_without_backticks_the_last_guid_is_the_client_id():
     first = "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb"
     message = f"Trace ID: {first} then the app with ID {CLIENT_ID}"
