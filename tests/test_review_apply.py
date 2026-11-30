@@ -982,3 +982,43 @@ def test_partial_apply_copy_is_honest_about_journal_details(services):
     assert "journal" in text
     assert "undone" in text
     assert "details" not in text
+
+
+def _coded_failure(code: str | None, stderr: str = "") -> dict[str, Any]:
+    data = {"error": "x", "code": code} if code else {}
+    result = _result(data, ok=False, exit_code=2)
+    result["stderr"] = stderr
+    return result
+
+
+def test_review_failure_shows_the_code_message(qtbot, page, services, cli, confirm):
+    cli.apply_result = _coded_failure("locked")
+    _ready_to_apply(page)
+
+    page.apply_button.click()
+    _wait(page, qtbot)
+
+    assert page.error_label.text() == services.translator.t("errors.code.locked")
+
+
+def test_review_failure_without_a_code_keeps_the_action_copy(
+    qtbot, page, services, cli, confirm
+):
+    t = services.translator.t
+    cli.apply_result = _coded_failure(None)
+
+    _ready_to_apply(page)
+    page.apply_button.click()
+    _wait(page, qtbot)
+
+    assert page.error_label.text() == t("errors.apply")
+
+
+def test_raw_sidecar_text_is_never_rendered(qtbot, page, cli, confirm):
+    cli.apply_result = _coded_failure("auth_failed", "Error [auth_failed]: SECRET-SENTINEL")
+
+    _ready_to_apply(page)
+    page.apply_button.click()
+    _wait(page, qtbot)
+
+    assert "SECRET-SENTINEL" not in _labels(page)

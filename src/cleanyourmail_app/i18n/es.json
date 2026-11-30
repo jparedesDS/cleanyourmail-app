@@ -462,7 +462,23 @@
     "retry": "Reintentar",
     "cli_version": "El asistente de CleanYourMail no es la versión 2.0.1. Reinstala la app con su asistente incluido.",
     "unsafe_url": "Solo se pueden abrir enlaces https:// seguros.",
-    "settings_write": "La app no pudo guardar los ajustes de tu cuenta. Comprueba que tu perfil de usuario permita escribir."
+    "settings_write": "La app no pudo guardar los ajustes de tu cuenta. Comprueba que tu perfil de usuario permita escribir.",
+    "code": {
+      "config_missing": "Primero termina de conectar tu buzón.",
+      "config_invalid": "El archivo de ajustes de CleanYourMail tiene un valor que no se puede leer. Conecta tu buzón otra vez.",
+      "secret_missing": "Falta la contraseña de aplicación. Vuelve a Conectar y guárdala de nuevo.",
+      "auth_failed": "Tu proveedor de correo rechazó el inicio de sesión. Revisa la contraseña de aplicación o crea una nueva.",
+      "imap_disabled": "Tu proveedor tiene IMAP desactivado para esta cuenta. Actívalo en los ajustes de tu correo y vuelve a intentarlo.",
+      "signin_needed": "Falta el inicio de sesión de Microsoft o ya caducó. Vuelve a Conectar e inicia sesión de nuevo.",
+      "consent_blocked": "Tu organización no ha aprobado CleanYourMail. La página Conectar muestra un mensaje para enviar a tu equipo de TI.",
+      "throttled": "Microsoft está limitando las solicitudes por ahora. Espera unos minutos y vuelve a intentarlo.",
+      "folder_missing": "No existe una carpeta que CleanYourMail necesita. Ejecuta de nuevo la prueba de conexión.",
+      "uidvalidity_changed": "Tu buzón cambió desde que se hizo este plan. Vuelve a analizar y crea un plan nuevo.",
+      "plan_other_account": "Este plan pertenece a otra cuenta. Vuelve a analizar y crea un plan nuevo.",
+      "plan_invalid": "Falta el plan o está dañado. Crea un plan nuevo.",
+      "locked": "Otra tarea de CleanYourMail está cambiando este buzón. Espera a que termine y vuelve a intentarlo.",
+      "unsafe_target": "Una dirección para darse de baja no era segura, así que no se le envió nada."
+    }
   },
   "installer": {
     "app_name": "CleanYourMail",

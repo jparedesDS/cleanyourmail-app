@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
 from cleanyourmail_app.domain.providers import Provider
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli import CliError, CliVersionMismatch
+from cleanyourmail_app.services.cli_errors import error_code, message_key
 from cleanyourmail_app.services.config import ConfigMismatchError, ConfigServiceError
 from cleanyourmail_app.services.oauth import (
     REASON_CONSENT,
@@ -109,22 +110,23 @@ def is_valid_app_password(provider: Provider | None, value: object) -> bool:
 
 
 class _DoctorSignals(QObject):
-    """Carry one boolean from the worker back to the UI thread.
+    """Carry the doctor answer from the worker back to the UI thread.
 
     ``tagged`` is the same answer plus the Outlook flow's epoch, so a doctor
     started before Cancel can be recognised as stale instead of being mistaken
     for the current attempt. The app-password path keeps using ``finished``.
+    The string is the CLI error code (``""`` when there is none), never text.
     """
 
-    finished = Signal(bool)
-    tagged = Signal(int, bool)
+    finished = Signal(bool, str)
+    tagged = Signal(int, bool, str)
 
 
 class _DoctorJob(QRunnable):
     """Run the sidecar ``doctor`` without blocking the page.
 
-    Only the success flag crosses the thread boundary: the sidecar's stdout and
-    stderr stay in the worker, so no server message can reach a label by
+    Only the success flag and the CLI error code cross the thread boundary: the
+    sidecar's stdout and stderr stay in the worker, so no server message can reach a label by
     accident. Any failure (including a missing sidecar) is a ``False`` result,
     never an exception in the pool.
     """
@@ -144,9 +146,12 @@ class _DoctorJob(QRunnable):
 
     def run(self) -> None:  # noqa: D401 - QRunnable's contract
         ok = False
+        code = ""
         try:
             result = self._cli.run(["doctor"], config_path=self._config_path)  # type: ignore[attr-defined]
             ok = bool(result.get("ok"))
+            if not ok:
+                code = error_code(result) or ""
         except Exception:
             # A missing sidecar or a crashed process is a failed test, not a
             # reason to take the wizard down. Nothing is logged: the exception
@@ -154,9 +159,9 @@ class _DoctorJob(QRunnable):
             ok = False
         try:
             if self._token is None:
-                self._signals.finished.emit(ok)
+                self._signals.finished.emit(ok, code)
             else:
-                self._signals.tagged.emit(self._token, ok)
+                self._signals.tagged.emit(self._token, ok, code)
         except RuntimeError:
             # The window was closed while doctor was still running; there is
             # no receiver left to tell, and the pool must not see an exception.
@@ -783,8 +788,8 @@ class ConnectPage(QWidget):
         except CliError:
             self._fail("errors.cli_failed")
             return
-        except (ConfigServiceError, OSError, TypeError, ValueError):
-            self._fail("errors.config")
+        except (ConfigServiceError, OSError, TypeError, ValueError) as exc:
+            self._fail(message_key(getattr(exc, "code", None), "errors.config"))
             return
         if config_path is None:
             # The person declined to replace another account's connection.
@@ -857,18 +862,20 @@ class ConnectPage(QWidget):
         )
         self._pool.start(job)
 
-    def _on_doctor_finished(self, ok: bool) -> None:
+    def _on_doctor_finished(self, ok: bool, code: str = "") -> None:
         self._doctor_running = False
         self._refresh_state()
         if ok:
             self._show_status("connect.doctor.ok", "success")
         else:
-            self._show_error("connect.doctor.failed", "connect.doctor.hint")
+            self._show_doctor_error(code)
         self.doctorFinished.emit(ok)
         if ok:
             self.connectionSucceeded.emit()
 
-    def _on_outlook_doctor_finished(self, epoch: int, ok: bool) -> None:
+    def _on_outlook_doctor_finished(
+        self, epoch: int, ok: bool, code: str = ""
+    ) -> None:
         """Finish the Outlook chain, unless Cancel invalidated this attempt."""
         self._doctor_running = False
         if epoch != self._outlook_epoch:
@@ -888,7 +895,7 @@ class ConnectPage(QWidget):
             return
 
         self._refresh_state()
-        self._show_error("connect.doctor.failed", "connect.doctor.hint")
+        self._show_doctor_error(code)
         self.doctorFinished.emit(False)
 
     # -- Outlook device code ------------------------------------------------
@@ -939,10 +946,10 @@ class ConnectPage(QWidget):
             self._refresh_state()
             self._show_error("errors.cli_failed")
             return
-        except (ConfigServiceError, OSError, TypeError, ValueError):
+        except (ConfigServiceError, OSError, TypeError, ValueError) as exc:
             self._outlook_running = False
             self._refresh_state()
-            self._show_error("errors.config")
+            self._show_error(message_key(getattr(exc, "code", None), "errors.config"))
             return
         if config_path is None:
             self._outlook_running = False
@@ -1075,6 +1082,14 @@ class ConnectPage(QWidget):
         self._error_key = key
         self._hint_key = hint_key
         self._sync_feedback()
+
+    def _show_doctor_error(self, code: str) -> None:
+        """The message for a CLI code, or the generic copy with its hint."""
+        key = message_key(code, "connect.doctor.failed")
+        if key == "connect.doctor.failed":
+            self._show_error(key, "connect.doctor.hint")
+        else:
+            self._show_error(key)
 
     def _fail(self, key: str) -> None:
         self._doctor_running = False

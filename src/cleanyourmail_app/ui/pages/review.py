@@ -59,6 +59,7 @@ from PySide6.QtWidgets import (
 from cleanyourmail_app.domain.models import CATEGORIES, Preferences
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
+from cleanyourmail_app.services.cli_errors import error_code, message_key
 from cleanyourmail_app.ui.style import set_dynamic_property
 
 #: The app has no scan-window preference; one year is the documented default.
@@ -757,7 +758,7 @@ class ReviewPage(QWidget):
 
         self._refresh_actions()
         if not isinstance(result, Mapping) or result.get("ok") is False:
-            self._fail(action)
+            self._fail(action, result)
             return
         try:
             if action == "scan":
@@ -794,10 +795,11 @@ class ReviewPage(QWidget):
         self._refresh_actions()
         self._fail(action)
 
-    def _fail(self, action: str) -> None:
+    def _fail(self, action: str, result: object = None) -> None:
         """Drop the failed answer and show localized copy, never raw output."""
+        code = error_code(result) if isinstance(result, Mapping) else None
         self._set_status(None)
-        self._set_error(_ERROR_KEYS[action])
+        self._set_error(message_key(code, _ERROR_KEYS[action]))
         if action == "scan":
             self._clear_scan()
         elif action == "report":

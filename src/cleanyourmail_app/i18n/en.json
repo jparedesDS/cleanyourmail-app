@@ -462,7 +462,23 @@
     "retry": "Try again",
     "cli_version": "The CleanYourMail helper is not version 2.0.1. Reinstall the app with its bundled helper.",
     "unsafe_url": "Only secure https:// links can be opened.",
-    "settings_write": "The app could not save your account settings. Check that your user profile is writable."
+    "settings_write": "The app could not save your account settings. Check that your user profile is writable.",
+    "code": {
+      "config_missing": "Finish connecting your mailbox first.",
+      "config_invalid": "The CleanYourMail settings file has a value it cannot read. Connect your mailbox again.",
+      "secret_missing": "The app password is missing. Go back to Connect and save it again.",
+      "auth_failed": "Your mail provider refused the login. Check the app password, or create a new one.",
+      "imap_disabled": "Your provider has IMAP turned off for this account. Turn it on in your mail settings, then try again.",
+      "signin_needed": "The Microsoft sign-in is missing or expired. Go back to Connect and sign in again.",
+      "consent_blocked": "Your organization has not approved CleanYourMail. The Connect page shows a message to forward to your IT team.",
+      "throttled": "Microsoft is limiting requests for now. Wait a few minutes and try again.",
+      "folder_missing": "A folder CleanYourMail needs does not exist. Run the connection test again.",
+      "uidvalidity_changed": "Your mailbox changed since this plan was made. Scan again and make a new plan.",
+      "plan_other_account": "This plan belongs to another account. Scan again and make a new plan.",
+      "plan_invalid": "The plan is missing or damaged. Make a new plan.",
+      "locked": "Another CleanYourMail task is changing this mailbox. Wait for it to finish, then try again.",
+      "unsafe_target": "An unsubscribe address was not safe to contact, so nothing was sent to it."
+    }
   },
   "installer": {
     "app_name": "CleanYourMail",
