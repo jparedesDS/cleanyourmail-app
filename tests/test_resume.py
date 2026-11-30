@@ -208,3 +208,24 @@ def test_resume_keeps_limits_the_person_chose(window_factory):
     text = window.services.config.config_path().read_text(encoding="utf-8")
     assert "max_messages_per_run = 75\n" in text
     assert "max_messages_per_group = 30\n" in text
+
+
+def test_resumed_check_step_can_undo_the_last_batch(window_factory):
+    """I3: Undo this batch works after a restart."""
+    window, cli = window_factory(
+        SAVED, _ok("verify_folder", last_run=LAST_RUN, undo_available=True)
+    )
+    review = window.review_page
+    assert review.last_run == "r1"
+    assert review.check_step.undo_button.isEnabled()
+    assert not [c for c in cli.calls if c[0] == "undo"]
+
+
+def test_resumed_check_step_after_an_undone_run_cannot_undo_it_again(window_factory):
+    undone = {**LAST_RUN, "undone": True}
+    window, _ = window_factory(
+        SAVED, _ok("verify_folder", last_run=undone, undo_available=False)
+    )
+    review = window.review_page
+    assert review.last_run is None
+    assert not review.check_step.undo_button.isEnabled()

@@ -674,6 +674,16 @@ class ReviewPage(QWidget):
         last_run = status.get("last_run")
         if isinstance(last_run, Mapping):
             self._loop_active = True
+            run = last_run.get("run")
+            if (
+                isinstance(run, str)
+                and run.strip()
+                and last_run.get("undone") is not True
+                and status.get("undo_available") is not False
+            ):
+                # The batch the sidecar remembers stays undoable after a restart.
+                self._last_run = run.strip()
+                self._refresh_actions()
             if next_step == "verify_folder":
                 moved = last_run.get("moved")
                 self.check_step.set_batch([], moved if isinstance(moved, int) else 0)
