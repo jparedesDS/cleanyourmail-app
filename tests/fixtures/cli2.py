@@ -82,17 +82,20 @@ UNSUB_PREVIEW: dict[str, Any] = {
     "actions": [
         {"type": "unsubscribe", "domain": "news.example.com",
          "sender": "news@news.example.com", "target": "https://news.example.com/u/1",
-         "mode": "https", "group": "newsletter:news.example.com"},
+         "mode": "one-click", "group": "newsletter:news.example.com"},
         {"type": "unsubscribe", "domain": "shop.example.com",
          "sender": "offers@shop.example.com", "target": "mailto:unsub@shop.example.com",
          "mode": "mailto", "group": "promotion:shop.example.com"},
+        {"type": "unsubscribe", "domain": "router.example.com",
+         "sender": "info@router.example.com", "target": "http://192.168.0.1/u",
+         "mode": "http", "group": "newsletter:router.example.com"},
     ],
     "results": [
-        {"status": "ready", "mode": "https", "target": "https://news.example.com/u/1",
+        {"status": "ready", "mode": "one-click", "target": "https://news.example.com/u/1",
          "code": None, "note": "would be sent", "manual_url": None},
         {"status": "ready", "mode": "mailto", "target": "mailto:unsub@shop.example.com",
          "code": None, "note": "would be sent", "manual_url": None},
-        {"status": "skipped", "mode": "https", "target": "http://192.168.0.1/u",
+        {"status": "skipped", "mode": "http", "target": "http://192.168.0.1/u",
          "code": None, "note": "not a safe target", "manual_url": None},
     ],
     "manual": [
@@ -111,7 +114,7 @@ UNSUB_SKIPPED: dict[str, Any] = {
 UNSUB_SENT: dict[str, Any] = {
     "run": "20261101-101000",
     "results": [
-        {"status": "sent", "mode": "https", "target": "https://news.example.com/u/1",
+        {"status": "sent", "mode": "one-click", "target": "https://news.example.com/u/1",
          "code": 200, "note": "", "manual_url": None},
         {"status": "sent", "mode": "mailto", "target": "mailto:unsub@shop.example.com",
          "code": None, "note": "", "manual_url": None},

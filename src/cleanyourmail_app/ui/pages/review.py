@@ -63,12 +63,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cleanyourmail_app.domain.flow import BATCH_SENDERS, REVIEW_STEPS, review_step_for
+from cleanyourmail_app.domain.flow import (
+    BATCH_SENDERS,
+    REVIEW_STEPS,
+    AmbiguousGroups,
+    review_step_for,
+    unsubscribe_groups,
+)
 from cleanyourmail_app.domain.models import CATEGORIES, Preferences
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli_errors import error_code, message_key
-from cleanyourmail_app.ui.pages.review_steps import CheckStep, SenderTable, folder_label
+from cleanyourmail_app.ui.pages.review_steps import (
+    UNSUBSCRIBE_KEYS,
+    CheckStep,
+    SenderTable,
+    UnsubscribeStep,
+    folder_label,
+)
 from cleanyourmail_app.ui.style import set_dynamic_property
 
 #: Scan the whole inbox, as the 2.0 sidecar does by default.
@@ -89,6 +101,9 @@ _RUNNING_KEYS = {
     "journal": "review.journal_loading",
     "undo": "review.undo.running",
     "status": "review.scanning",
+    "unsub_preview": "review.unsub.checking",
+    "unsub_send": "review.unsub.sending",
+    "unsub_skip": "review.unsub.skipping",
 }
 _ERROR_KEYS = {
     "scan": "errors.scan",
@@ -98,15 +113,11 @@ _ERROR_KEYS = {
     "journal": "errors.journal",
     "undo": "errors.undo",
     "status": "errors.scan",
+    "unsub_preview": "errors.unsubscribe",
+    "unsub_send": "errors.unsubscribe",
+    "unsub_skip": "errors.unsubscribe",
 }
 
-#: Sidecar unsubscribe modes to catalog keys.
-_UNSUBSCRIBE_KEYS = {
-    "one-click": "review.plan.unsubscribe_one_click",
-    "mailto": "review.plan.unsubscribe_email",
-    "http": "review.plan.unsubscribe_link",
-    "manual": "review.plan.unsubscribe_manual",
-}
 
 
 class _StepStack(QWidget):
@@ -651,9 +662,82 @@ class ReviewPage(QWidget):
         """Show the review step the sidecar's ``next_step`` points at."""
         self._status = payload
         name = review_step_for(str(payload.get("next_step") or ""))
-        if name in ("scan", "plan", "check"):
+        if name in ("scan", "plan", "check", "unsubscribe"):
             self.show_step(REVIEW_STEPS.index(name))
         self._retranslate_plan_button()
+        if name == "unsubscribe":
+            self.start_unsubscribe_preview()
+
+    def start_unsubscribe_preview(self) -> None:
+        """Ask what ``unsubscribe`` would send. The dry run sends nothing."""
+        config_path = self._services.config.config_path()
+        self._start(
+            "unsub_preview",
+            lambda: self._services.cli.unsubscribe_preview(config_path=config_path),
+        )
+
+    def _send_unsubscribe(self, selected: list[str]) -> None:
+        """Send the checked requests, only after an explicit Yes."""
+        if self._busy is not None:
+            return
+        step = self.unsubscribe_step
+        try:
+            groups = unsubscribe_groups(selected, step.ready_keys())
+        except AmbiguousGroups:
+            self._set_status(None)
+            self._set_error("review.unsub.ambiguous")
+            self._sync_feedback()
+            return
+        except ValueError:
+            return
+        if not self._ask(
+            self._translator.t("review.unsub.title"),
+            self._translator.t("review.unsub.confirm", count=step.checked_count()),
+        ):
+            return
+        if self._busy is not None:
+            return
+        config_path = self._services.config.config_path()
+        self._start(
+            "unsub_send",
+            lambda: self._services.cli.unsubscribe_send(groups, config_path=config_path),
+        )
+
+    def _skip_unsubscribe(self) -> None:
+        """Decline the step; nothing is sent."""
+        if self._busy is not None:
+            return
+        config_path = self._services.config.config_path()
+        self._start(
+            "unsub_skip",
+            lambda: self._services.cli.unsubscribe_skip(config_path=config_path),
+        )
+
+    def _unsubscribe_finished(self, action: str, result: object) -> None:
+        payload = self._payload(result)
+        if action == "unsub_preview":
+            transport = (self._status or {}).get("transport")
+            self.unsubscribe_step.set_preview(
+                payload, transport if isinstance(transport, str) else None
+            )
+            return
+        if action == "unsub_send":
+            results = payload.get("results")
+            statuses = (
+                [r.get("status") for r in results if isinstance(r, Mapping)]
+                if isinstance(results, list)
+                else []
+            )
+            self._set_status(
+                "review.unsub.done",
+                sent=statuses.count("sent"),
+                failed=statuses.count("failed"),
+            )
+        else:
+            self._set_status("review.unsub.skip_done")
+        self._set_error(None)
+        self._sync_feedback()
+        self.refresh_status()
 
     def _go_back(self) -> None:
         """Return to Preferences; applying is never implicit on page leave."""
@@ -796,6 +880,18 @@ class ReviewPage(QWidget):
             return
 
         self._refresh_actions()
+        if (
+            action == "unsub_send"
+            and isinstance(result, Mapping)
+            and isinstance(self._payload(result).get("results"), list)
+        ):
+            # The CLI exits non-zero when some requests failed but still
+            # prints every result: that is a finished send, not an error.
+            try:
+                self._unsubscribe_finished(action, result)
+            except Exception:
+                self._fail(action)
+            return
         if not isinstance(result, Mapping) or result.get("ok") is False:
             if action != "status":
                 self._fail(action, result)
@@ -815,6 +911,8 @@ class ReviewPage(QWidget):
                 self._undo_finished(result)
             elif action == "status":
                 self.follow_status(self._payload(result))
+            elif action in ("unsub_preview", "unsub_send", "unsub_skip"):
+                self._unsubscribe_finished(action, result)
         except Exception:
             # A malformed payload is a failed command, not a page crash; the
             # person gets the same localized copy as any other failure.
@@ -1590,6 +1688,7 @@ class ReviewPage(QWidget):
         self.undo_button.setEnabled(not busy and self._last_run is not None)
         self.check_step.continue_button.setEnabled(not busy)
         self.check_step.undo_button.setEnabled(not busy and self._last_run is not None)
+        self.unsubscribe_step.set_busy(busy)
         self._refresh_gate()
         if self._journal_dialog is not None:
             self._journal_dialog.set_busy(busy)
@@ -1698,6 +1797,10 @@ class ReviewPage(QWidget):
         self.check_step.continueRequested.connect(self._continue_from_check)
         self.check_step.undoRequested.connect(self._undo_from_check)
         self.step_stack.addWidget(self.check_step)
+        self.unsubscribe_step = UnsubscribeStep(self._translator, self.step_stack)
+        self.unsubscribe_step.sendRequested.connect(self._send_unsubscribe)
+        self.unsubscribe_step.skipRequested.connect(self._skip_unsubscribe)
+        self.step_stack.addWidget(self.unsubscribe_step)
 
         self.undo_button = QPushButton(self)
         self.undo_button.setObjectName("secondary")
@@ -2093,6 +2196,7 @@ class ReviewPage(QWidget):
         else:
             self._refresh_gate()
         self.check_step.retranslate()
+        self.unsubscribe_step.retranslate()
         if self._journal_dialog is not None:
             self._journal_dialog.retranslate()
         self._sync_feedback()
@@ -2142,7 +2246,7 @@ class ReviewPage(QWidget):
         for mode in modes or ():
             if not isinstance(mode, str) or not mode:
                 continue
-            key = _UNSUBSCRIBE_KEYS.get(mode, "review.plan.unsubscribe_manual")
+            key = UNSUBSCRIBE_KEYS.get(mode, "review.plan.unsubscribe_manual")
             label = self._translator.t(key)
             if label not in labels:
                 labels.append(label)

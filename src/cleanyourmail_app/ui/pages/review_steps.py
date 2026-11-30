@@ -1,8 +1,9 @@
-"""Widgets for the later review steps: the sender table and the Check step.
+"""Widgets for the later review steps: the sender table, Check and Unsubscribe.
 
-Both are built only from components the wizard already uses: the table is
+All are built only from components the wizard already uses: the table is
 configured like the journal dialog's, the buttons carry the ``primary`` and
-``secondary`` roles and the labels the ``stepTitle`` and ``muted`` names.
+``secondary`` roles and the labels the ``stepTitle``, ``muted`` and
+``warningPanel`` names.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -27,6 +29,14 @@ from cleanyourmail_app.i18n import Translator
 
 #: The sidecar's placeholder destinations (``tools/planning.py``), shown by name.
 _SPECIAL_FOLDERS = {"__archive__": "review.folder.archive", "__junk__": "review.folder.junk"}
+
+#: Sidecar unsubscribe modes to catalog keys.
+UNSUBSCRIBE_KEYS = {
+    "one-click": "review.plan.unsubscribe_one_click",
+    "mailto": "review.plan.unsubscribe_email",
+    "http": "review.plan.unsubscribe_link",
+    "manual": "review.plan.unsubscribe_manual",
+}
 
 
 def folder_label(dest: str, translator: Translator) -> str:
@@ -193,3 +203,203 @@ class CheckStep(QWidget):
         self.body_label.setText(body)
         self.continue_button.setText(t("review.check.continue"))
         self.undo_button.setText(t("review.check.undo"))
+
+
+class UnsubscribeStep(QWidget):
+    """After a checked batch: preview the requests, then send some or none.
+
+    The dry run has already happened when this is filled in; nothing here
+    sends anything. The page asks for confirmation before ``sendRequested``
+    reaches the CLI. Manual links are plain text and are never opened.
+    """
+
+    sendRequested = Signal(list)
+    skipRequested = Signal()
+
+    def __init__(self, translator: Translator, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._translator = translator
+        self._actions: list[Mapping[str, Any]] = []
+        self._statuses: list[str] | None = None
+        self._manual: list[Mapping[str, Any]] = []
+        self._transport: str | None = None
+        self._checked: list[bool] = []
+        self._busy = False
+        self._loaded = False
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        self.title_label = self._label("stepTitle")
+        self.warning_label = self._label("warningPanel")
+        self.graph_label = self._label("muted")
+        self.empty_label = self._label("muted")
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.warning_label)
+        layout.addWidget(self.graph_label)
+        layout.addWidget(self.empty_label)
+
+        self._rows_box = QWidget(self)
+        self._rows_layout = QVBoxLayout(self._rows_box)
+        self._rows_layout.setContentsMargins(0, 0, 0, 0)
+        self._rows_layout.setSpacing(6)
+        layout.addWidget(self._rows_box)
+
+        self._manual_box = QWidget(self)
+        self._manual_layout = QVBoxLayout(self._manual_box)
+        self._manual_layout.setContentsMargins(0, 0, 0, 0)
+        self._manual_layout.setSpacing(6)
+        layout.addWidget(self._manual_box)
+
+        self.send_button = QPushButton(self)
+        self.send_button.setObjectName("primary")
+        self.send_button.setMinimumWidth(180)
+        self.send_button.clicked.connect(self._send_clicked)
+        self.skip_button = QPushButton(self)
+        self.skip_button.setObjectName("secondary")
+        self.skip_button.setMinimumWidth(180)
+        self.skip_button.clicked.connect(self.skipRequested)
+
+        actions = QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(8)
+        actions.addWidget(self.send_button)
+        actions.addStretch(1)
+        actions.addWidget(self.skip_button)
+        layout.addLayout(actions)
+
+        self.retranslate()
+
+    def _label(self, name: str) -> QLabel:
+        label = QLabel(self)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        label.setObjectName(name)
+        return label
+
+    # -- data ---------------------------------------------------------------
+
+    def set_preview(self, payload: Mapping[str, Any], transport: str | None) -> None:
+        """Show the dry run: one checkbox per request, manual senders as text."""
+        actions = payload.get("actions")
+        results = payload.get("results")
+        manual = payload.get("manual")
+        self._actions = _mappings(actions)
+        self._manual = _mappings(manual)
+        self._statuses = None
+        if isinstance(results, list) and len(results) == len(self._actions):
+            self._statuses = [
+                str(r.get("status") or "") if isinstance(r, Mapping) else "" for r in results
+            ]
+        self._transport = transport
+        self._checked = [self._selectable(i) for i in range(len(self._actions))]
+        self._loaded = True
+        self.retranslate()
+
+    def _selectable(self, index: int) -> bool:
+        return self._statuses is None or self._statuses[index] == "ready"
+
+    def ready_keys(self) -> list[str]:
+        """The group keys of every request that can be sent, in order."""
+        keys: list[str] = []
+        for index, action in enumerate(self._actions):
+            key = str(action.get("group") or "")
+            if key and self._selectable(index) and key not in keys:
+                keys.append(key)
+        return keys
+
+    def checked_groups(self) -> list[str]:
+        """The group keys of the checked requests, in order."""
+        keys: list[str] = []
+        for index, action in enumerate(self._actions):
+            key = str(action.get("group") or "")
+            if key and self._checked[index] and key not in keys:
+                keys.append(key)
+        return keys
+
+    def checked_count(self) -> int:
+        return sum(1 for value in self._checked if value)
+
+    def set_busy(self, busy: bool) -> None:
+        self._busy = bool(busy)
+        self._refresh_buttons()
+
+    # -- view ---------------------------------------------------------------
+
+    def _toggled(self, index: int, value: bool) -> None:
+        self._checked[index] = bool(value)
+        self._refresh_buttons()
+
+    def _send_clicked(self) -> None:
+        if self.checked_count():
+            self.sendRequested.emit(self.checked_groups())
+
+    def _refresh_buttons(self) -> None:
+        self.send_button.setEnabled(not self._busy and self.checked_count() > 0)
+        self.skip_button.setEnabled(not self._busy)
+
+    @staticmethod
+    def _clear(layout: QVBoxLayout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+    def _row_text(self, index: int) -> str:
+        t = self._translator.t
+        action = self._actions[index]
+        mode = str(action.get("mode") or "")
+        parts = [
+            str(action.get("domain") or action.get("sender") or ""),
+            t(UNSUBSCRIBE_KEYS.get(mode, "review.plan.unsubscribe_manual")),
+        ]
+        if self._statuses is not None:
+            ready = self._selectable(index)
+            parts.append(t("review.unsub.ready" if ready else "review.unsub.skipped"))
+        return " · ".join(parts)
+
+    def retranslate(self) -> None:
+        t = self._translator.t
+        self.title_label.setText(t("review.unsub.heading"))
+        self.warning_label.setText(t("review.unsub.cannot_undo"))
+        self.graph_label.setText(t("review.unsub.graph_mailto"))
+        self.graph_label.setVisible(self._transport == "graph")
+        self.empty_label.setText(t("review.unsub.none"))
+        self.empty_label.setVisible(self._loaded and not self._actions)
+        self.send_button.setText(t("review.unsub.send"))
+        self.skip_button.setText(t("review.unsub.skip"))
+
+        self._clear(self._rows_layout)
+        for index in range(len(self._actions)):
+            box = QCheckBox(self._row_text(index), self._rows_box)
+            box.setEnabled(self._selectable(index))
+            box.setChecked(self._checked[index])
+            box.toggled.connect(lambda value, i=index: self._toggled(i, value))
+            self._rows_layout.addWidget(box)
+
+        self._clear(self._manual_layout)
+        if self._manual:
+            self._manual_layout.addWidget(self._plain(t("review.unsub.manual_title")))
+        for group in self._manual:
+            unsub = group.get("unsub")
+            unsub = unsub if isinstance(unsub, Mapping) else {}
+            target = str(unsub.get("url") or unsub.get("address") or "")
+            domain = str(group.get("domain") or "")
+            self._manual_layout.addWidget(
+                self._plain(t("review.unsub.manual_item", domain=domain, target=target))
+            )
+        self._manual_box.setVisible(bool(self._manual))
+        self._refresh_buttons()
+
+    def _plain(self, text: str) -> QLabel:
+        label = self._label("muted")
+        label.setText(text)
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        return label
+
+
+def _mappings(value: object) -> list[Mapping[str, Any]]:
+    return [item for item in value if isinstance(item, Mapping)] if isinstance(value, list) else []
