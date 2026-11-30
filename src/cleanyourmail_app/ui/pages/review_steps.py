@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cleanyourmail_app.domain.flow import rules_format
+from cleanyourmail_app.domain.providers import Provider
 from cleanyourmail_app.i18n import Translator
 
 #: The sidecar's placeholder destinations (``tools/planning.py``), shown by name.
@@ -409,6 +411,162 @@ class UnsubscribeStep(QWidget):
         label.setText(text)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         return label
+
+
+class FinishStep(QWidget):
+    """The last step: rules for new mail, one undo line per run, a reminder.
+
+    Nothing here runs a command by itself: the page answers ``rulesRequested``
+    after the save dialog and ``undoRequested`` after the usual confirmation.
+    """
+
+    rulesRequested = Signal(str)
+    undoRequested = Signal(str)
+
+    def __init__(self, translator: Translator, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._translator = translator
+        self._next_step = "rules"
+        self._provider: Provider | None = None
+        self._transport: str | None = None
+        self._runs: list[Mapping[str, Any]] = []
+        self._busy = False
+        self._lines: list[tuple[QLabel, QPushButton]] = []
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        self.title_label = self._label("stepTitle")
+        self.rules_label = self._label("muted")
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.rules_label)
+
+        self.rules_button = QPushButton(self)
+        self.rules_button.setObjectName("primary")
+        self.rules_button.setMinimumWidth(180)
+        self.rules_button.clicked.connect(self._rules_clicked)
+        layout.addWidget(self.rules_button)
+
+        self.runs_label = self._label("muted")
+        layout.addWidget(self.runs_label)
+        self._runs_box = QWidget(self)
+        self._runs_layout = QVBoxLayout(self._runs_box)
+        self._runs_layout.setContentsMargins(0, 0, 0, 0)
+        self._runs_layout.setSpacing(6)
+        layout.addWidget(self._runs_box)
+
+        self.reminder_label = self._label("muted")
+        layout.addWidget(self.reminder_label)
+
+        self.retranslate()
+
+    def _label(self, name: str) -> QLabel:
+        label = QLabel(self)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        label.setObjectName(name)
+        return label
+
+    def set_state(
+        self,
+        next_step: str,
+        provider: Provider,
+        transport: str | None,
+        runs: Sequence[Mapping[str, Any]],
+    ) -> None:
+        self._next_step = next_step
+        self._provider = provider
+        self._transport = transport
+        self._runs = list(runs)
+        self.retranslate()
+
+    def rules_format(self) -> str | None:
+        if self._provider is None:
+            return None
+        return rules_format(self._provider.id, self._transport)
+
+    def run_lines(self) -> list[tuple[QLabel, QPushButton]]:
+        """One ``(label, Undo button)`` pair per session run, newest first."""
+        return list(self._lines)
+
+    def set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self.rules_button.setEnabled(not busy)
+        for _label, button in self._lines:
+            button.setEnabled(not busy)
+
+    def _rules_clicked(self) -> None:
+        fmt = self.rules_format()
+        if fmt:
+            self.rulesRequested.emit(fmt)
+
+    def retranslate(self) -> None:
+        t = self._translator.t
+        done = self._next_step == "done"
+        self.title_label.setText(t("review.finish.done" if done else "review.finish.title"))
+
+        fmt = self.rules_format()
+        outlook = self._transport == "graph" or (
+            self._provider is not None and self._provider.id == "outlook"
+        )
+        if fmt:
+            self.rules_label.setText("")
+        else:
+            self.rules_label.setText(
+                t("review.finish.rules_outlook" if outlook else "review.finish.rules_manual")
+            )
+        self.rules_label.setVisible(fmt is None)
+        self.rules_button.setText(t("review.finish.rules_button"))
+        self.rules_button.setVisible(fmt is not None)
+
+        self._lines = []
+        while self._runs_layout.count():
+            item = self._runs_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        total = len(self._runs)
+        for position, entry in enumerate(reversed(self._runs)):
+            run = str(entry.get("run") or "")
+            row = QWidget(self._runs_box)
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(8)
+            label = QLabel(row)
+            label.setObjectName("muted")
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            label.setText(
+                t(
+                    "review.finish.run_line",
+                    batch=total - position,
+                    count=self._count(entry.get("moved")),
+                    run=run,
+                )
+            )
+            button = QPushButton(t("review.finish.undo"), row)
+            button.setObjectName("secondary")
+            button.setMinimumWidth(110)
+            button.setEnabled(not self._busy)
+            button.clicked.connect(lambda _=False, r=run: self.undoRequested.emit(r))
+            row_layout.addWidget(label, 1)
+            row_layout.addWidget(button)
+            self._runs_layout.addWidget(row)
+            self._lines.append((label, button))
+        self.runs_label.setText(t("review.finish.runs_journal"))
+        self.runs_label.setVisible(not self._runs)
+        self._runs_box.setVisible(bool(self._runs))
+
+        device = self._provider is not None and self._provider.auth_kind == "device_code"
+        self.reminder_label.setText(
+            t("review.finish.remove_microsoft_access" if device else "review.finish.remove_app_password")
+        )
+
+    @staticmethod
+    def _count(value: object) -> int:
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 def _mappings(value: object) -> list[Mapping[str, Any]]:

@@ -492,6 +492,23 @@
     "folder": {
       "archive": "Archivo",
       "junk": "Correo no deseado"
+    },
+    "finish": {
+      "title": "Paso 6 — Final",
+      "done": "No queda nada por mover. Vuelve a escanear más adelante para atrapar el correo nuevo.",
+      "rules_button": "Guardar reglas para el correo nuevo",
+      "saving": "Guardando las reglas…",
+      "rules_saved": "Se guardaron {count} filtros en {path}.",
+      "rules_gmail_help": "En Gmail: crea primero las etiquetas y luego ve a Configuración → Filtros → Importar filtros.",
+      "rules_sieve_help": "En tu proveedor de correo, importa este archivo Sieve en los filtros o en la configuración de Sieve. Crea antes las carpetas.",
+      "rules_none": "Todavía no hay remitentes movidos registrados, así que no hay reglas que guardar.",
+      "rules_outlook": "Para el correo nuevo, agrega en Outlook una regla por cada carpeta de CleanYourMail: Configuración → Correo → Reglas → Agregar nueva regla. Condición: De, y añade los remitentes que fueron a esa carpeta. Acción: Mover a, y elige la carpeta. Nunca elijas una acción que elimine.",
+      "rules_manual": "Para el correo nuevo, crea un filtro por cada carpeta de CleanYourMail en la configuración de tu proveedor: el correo de esos remitentes se mueve a esa carpeta. Nunca elijas una acción que elimine.",
+      "run_line": "Lote {batch}: {count} mensajes movidos (ejecución {run})",
+      "undo": "Deshacer",
+      "runs_journal": "Los lotes anteriores están en el diario; allí se puede deshacer cada uno.",
+      "remove_microsoft_access": "Cuando termines, quita CleanYourMail en Privacidad → Aplicaciones y servicios de tu cuenta de Microsoft. Para deshacer más adelante tendrás que iniciar sesión de nuevo.",
+      "remove_app_password": "Cuando termines, quita la contraseña de aplicación de CleanYourMail en la configuración de seguridad de tu cuenta. Para deshacer más adelante necesitarás una contraseña de aplicación nueva."
     }
   },
   "apply": {
@@ -548,7 +565,8 @@
       "plan_invalid": "Falta el plan o está dañado. Crea un plan nuevo.",
       "locked": "Otra tarea de CleanYourMail está cambiando este buzón. Espera a que termine y vuelve a intentarlo.",
       "unsafe_target": "Una dirección para darse de baja no era segura, así que no se le envió nada."
-    }
+    },
+    "rules": "No se pudieron guardar las reglas. Revisa la ubicación del archivo e inténtalo de nuevo."
   },
   "installer": {
     "app_name": "CleanYourMail",

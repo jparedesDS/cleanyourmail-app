@@ -42,6 +42,7 @@ the sidecar's raw output.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
@@ -49,6 +50,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QDialog,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -71,12 +73,14 @@ from cleanyourmail_app.domain.flow import (
     unsubscribe_groups,
 )
 from cleanyourmail_app.domain.models import CATEGORIES, Preferences
+from cleanyourmail_app.domain.providers import provider_by_id
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli_errors import error_code, message_key
 from cleanyourmail_app.ui.pages.review_steps import (
     UNSUBSCRIBE_KEYS,
     CheckStep,
+    FinishStep,
     SenderTable,
     UnsubscribeStep,
     folder_label,
@@ -104,6 +108,7 @@ _RUNNING_KEYS = {
     "unsub_preview": "review.unsub.checking",
     "unsub_send": "review.unsub.sending",
     "unsub_skip": "review.unsub.skipping",
+    "rules": "review.finish.saving",
 }
 _ERROR_KEYS = {
     "scan": "errors.scan",
@@ -116,6 +121,7 @@ _ERROR_KEYS = {
     "unsub_preview": "errors.unsubscribe",
     "unsub_send": "errors.unsubscribe",
     "unsub_skip": "errors.unsubscribe",
+    "rules": "errors.rules",
 }
 
 
@@ -662,11 +668,65 @@ class ReviewPage(QWidget):
         """Show the review step the sidecar's ``next_step`` points at."""
         self._status = payload
         name = review_step_for(str(payload.get("next_step") or ""))
-        if name in ("scan", "plan", "check", "unsubscribe"):
+        if name in ("scan", "plan", "check", "unsubscribe", "finish"):
+            if name == "finish":
+                self._fill_finish(str(payload.get("next_step") or ""))
             self.show_step(REVIEW_STEPS.index(name))
         self._retranslate_plan_button()
         if name == "unsubscribe":
             self.start_unsubscribe_preview()
+
+    def _fill_finish(self, next_step: str) -> None:
+        transport = (self._status or {}).get("transport")
+        self.finish_step.set_state(
+            next_step,
+            provider_by_id(self._settings.load().provider),
+            transport if isinstance(transport, str) else None,
+            self._session_runs,
+        )
+
+    def _choose_rules_path(self, fmt: str) -> str | None:
+        """Ask where to save the rules file; None when the person cancels."""
+        name = "gmail-filters.xml" if fmt == "gmail" else "cleanyourmail.sieve"
+        default = str(Path.home() / "Documents" / name)
+        path, _filter = QFileDialog.getSaveFileName(
+            self, self._translator.t("review.finish.rules_button"), default
+        )
+        return path or None
+
+    def _save_rules(self, fmt: str) -> None:
+        if self._busy is not None:
+            return
+        path = self._choose_rules_path(fmt)
+        if not path:
+            return
+        config_path = self._services.config.config_path()
+        self._start(
+            "rules",
+            lambda: self._services.cli.rules(fmt, path, config_path=config_path),
+        )
+
+    def _rules_finished(self, result: object) -> None:
+        payload = self._payload(result)
+        count = self._int(payload.get("filters"))
+        if count > 0:
+            fmt = str(payload.get("format") or "")
+            help_key = (
+                "review.finish.rules_gmail_help"
+                if fmt == "gmail"
+                else "review.finish.rules_sieve_help"
+            )
+            self._set_status(
+                "review.finish.rules_saved",
+                extra=(help_key, {}),
+                path=str(payload.get("path") or ""),
+                count=count,
+            )
+        else:
+            self._set_status("review.finish.rules_none")
+        self._set_error(None)
+        self._sync_feedback()
+        self.refresh_status()
 
     def start_unsubscribe_preview(self) -> None:
         """Ask what ``unsubscribe`` would send. The dry run sends nothing."""
@@ -918,6 +978,8 @@ class ReviewPage(QWidget):
                 self._undo_finished(result)
             elif action == "status":
                 self.follow_status(self._payload(result))
+            elif action == "rules":
+                self._rules_finished(result)
             elif action in ("unsub_preview", "unsub_send", "unsub_skip"):
                 self._unsubscribe_finished(action, result)
         except Exception:
@@ -1138,6 +1200,8 @@ class ReviewPage(QWidget):
         self._refresh_actions()
         if self._journal_dialog is not None:
             self._request_journal(quiet=True)
+        if self.current_step_name() == "finish":
+            self.refresh_status()
 
     # -- rendering ----------------------------------------------------------
 
@@ -1696,6 +1760,7 @@ class ReviewPage(QWidget):
         self.check_step.continue_button.setEnabled(not busy)
         self.check_step.undo_button.setEnabled(not busy and self._last_run is not None)
         self.unsubscribe_step.set_busy(busy)
+        self.finish_step.set_busy(busy)
         self._refresh_gate()
         if self._journal_dialog is not None:
             self._journal_dialog.set_busy(busy)
@@ -1808,6 +1873,10 @@ class ReviewPage(QWidget):
         self.unsubscribe_step.sendRequested.connect(self._send_unsubscribe)
         self.unsubscribe_step.skipRequested.connect(self._skip_unsubscribe)
         self.step_stack.addWidget(self.unsubscribe_step)
+        self.finish_step = FinishStep(self._translator, self.step_stack)
+        self.finish_step.rulesRequested.connect(self._save_rules)
+        self.finish_step.undoRequested.connect(self.undo)
+        self.step_stack.addWidget(self.finish_step)
 
         self.undo_button = QPushButton(self)
         self.undo_button.setObjectName("secondary")
@@ -2204,6 +2273,7 @@ class ReviewPage(QWidget):
             self._refresh_gate()
         self.check_step.retranslate()
         self.unsubscribe_step.retranslate()
+        self.finish_step.retranslate()
         if self._journal_dialog is not None:
             self._journal_dialog.retranslate()
         self._sync_feedback()

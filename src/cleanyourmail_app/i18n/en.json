@@ -492,6 +492,23 @@
     "folder": {
       "archive": "Archive",
       "junk": "Junk"
+    },
+    "finish": {
+      "title": "Step 6 — Finish",
+      "done": "Nothing is left to move. Scan again later to catch new mail.",
+      "rules_button": "Save rules for new mail",
+      "saving": "Saving the rules…",
+      "rules_saved": "Saved {count} filters to {path}.",
+      "rules_gmail_help": "In Gmail: create the labels first, then Settings → Filters → Import filters.",
+      "rules_sieve_help": "In your mail provider, import this Sieve file in the filters or Sieve settings. Create the folders first.",
+      "rules_none": "No moved senders are recorded yet, so there are no rules to save.",
+      "rules_outlook": "For new mail, add one rule per CleanYourMail folder in Outlook: Settings → Mail → Rules → Add new rule. Condition: From, and add the senders that went to that folder. Action: Move to, and pick the folder. Never choose an action that deletes.",
+      "rules_manual": "For new mail, create one filter per CleanYourMail folder in your provider's settings: mail from those senders moves to that folder. Never choose an action that deletes.",
+      "run_line": "Batch {batch}: {count} messages moved (run {run})",
+      "undo": "Undo",
+      "runs_journal": "Earlier batches are in the journal; each one can be undone there.",
+      "remove_microsoft_access": "When you are done, remove CleanYourMail under Privacy → Apps and services in your Microsoft account. A later undo will need a new sign-in.",
+      "remove_app_password": "When you are done, remove the CleanYourMail app password in your account's security settings. A later undo will need a new app password."
     }
   },
   "apply": {
@@ -548,7 +565,8 @@
       "plan_invalid": "The plan is missing or damaged. Make a new plan.",
       "locked": "Another CleanYourMail task is changing this mailbox. Wait for it to finish, then try again.",
       "unsafe_target": "An unsubscribe address was not safe to contact, so nothing was sent to it."
-    }
+    },
+    "rules": "The rules could not be saved. Check the file location and try again."
   },
   "installer": {
     "app_name": "CleanYourMail",
