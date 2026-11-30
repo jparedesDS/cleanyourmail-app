@@ -440,6 +440,7 @@
       "sending": "Sending unsubscribe requests…",
       "skipping": "Skipping unsubscribe…",
       "done": "Done. {sent} sent, {failed} failed.",
+      "none_selected": "Select at least one sender to unsubscribe from.",
       "skip_done": "Nothing was sent."
     },
     "journal": "Journal",

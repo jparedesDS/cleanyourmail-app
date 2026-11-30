@@ -297,6 +297,16 @@ class UnsubscribeStep(QWidget):
         self._loaded = True
         self.retranslate()
 
+    def clear(self) -> None:
+        """Forget the last preview: no rows, no keys, nothing that can be sent."""
+        self._actions = []
+        self._statuses = None
+        self._manual = []
+        self._transport = None
+        self._checked = []
+        self._loaded = False
+        self.retranslate()
+
     def _selectable(self, index: int) -> bool:
         return self._statuses is None or self._statuses[index] == "ready"
 

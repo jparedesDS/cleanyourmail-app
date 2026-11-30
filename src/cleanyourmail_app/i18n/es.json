@@ -440,6 +440,7 @@
       "sending": "Enviando solicitudes de baja…",
       "skipping": "Omitiendo la baja…",
       "done": "Listo. {sent} enviadas, {failed} con error.",
+      "none_selected": "Selecciona al menos un remitente del que darte de baja.",
       "skip_done": "No se envió nada."
     },
     "journal": "Diario",

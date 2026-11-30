@@ -670,6 +670,10 @@ class ReviewPage(QWidget):
 
     def start_unsubscribe_preview(self) -> None:
         """Ask what ``unsubscribe`` would send. The dry run sends nothing."""
+        if self._busy is not None:
+            return
+        # A failed dry run must never leave the last batch's rows sendable.
+        self.unsubscribe_step.clear()
         config_path = self._services.config.config_path()
         self._start(
             "unsub_preview",
@@ -689,6 +693,9 @@ class ReviewPage(QWidget):
             self._sync_feedback()
             return
         except ValueError:
+            self._set_status(None)
+            self._set_error("review.unsub.none_selected")
+            self._sync_feedback()
             return
         if not self._ask(
             self._translator.t("review.unsub.title"),

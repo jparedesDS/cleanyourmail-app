@@ -319,3 +319,44 @@ def test_the_plan_toggle_no_longer_says_unsubscribe_is_unavailable(page):
     assert page.unsubscribe_unavailable.text() == (
         "You can unsubscribe after this batch is checked."
     )
+
+
+def _fail_second_preview(page, cli, qtbot) -> None:
+    _enter(page, qtbot)
+    assert len(_rows(page)) == 3
+    cli.results["unsubscribe_preview"] = result(
+        cli2.error("unsafe_target", "not safe"), ok=False, exit_code=1, code="unsafe_target"
+    )
+    _enter(page, qtbot)
+
+
+def test_a_failed_preview_on_a_later_batch_leaves_no_rows_and_no_send(page, cli, qtbot):
+    _fail_second_preview(page, cli, qtbot)
+
+    step = page.unsubscribe_step
+    assert _rows(page) == []
+    assert step.ready_keys() == [] and step.checked_count() == 0
+    assert step.send_button.isEnabled() is False
+    assert step.skip_button.isEnabled() is True
+    assert page.error_label.text() != ""
+
+
+def test_send_makes_no_call_after_a_failed_preview(page, cli, qtbot, answer):
+    _fail_second_preview(page, cli, qtbot)
+    cli.calls.clear()
+
+    page.unsubscribe_step.send_button.click()
+    page._send_unsubscribe(["newsletter:news.example.com"])
+    _wait(page, qtbot)
+
+    assert "unsubscribe_send" not in _names(cli)
+    assert answer["calls"] == []
+
+
+def test_an_empty_selection_shows_a_message_instead_of_failing_silently(
+    page, qtbot, answer, services
+):
+    _enter(page, qtbot)
+    page._send_unsubscribe([])
+
+    assert page.error_label.text() == services.translator.t("review.unsub.none_selected")
