@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 
 from cleanyourmail_app import version
 from cleanyourmail_app.domain.flow import page_for
-from cleanyourmail_app.domain.providers import Provider, provider_by_id
+from cleanyourmail_app.domain.providers import PROVIDERS_BY_ID, Provider, provider_by_id
 from cleanyourmail_app.i18n import Translator
 from cleanyourmail_app.services.app_services import AppServices
 from cleanyourmail_app.services.cli import CliError
@@ -369,11 +369,17 @@ class MainWindow(QMainWindow):
             return
         saved = self.settings.load()
         account = data.get("account")
-        if not isinstance(account, str) or account.strip().lower() != saved.email.lower():
+        if (
+            not isinstance(account, str)
+            or account.strip().casefold() != saved.email.strip().casefold()
+        ):
             return
         next_step = data.get("next_step")
         page = page_for(next_step) if isinstance(next_step, str) else None
         if page == "connect":
+            if saved.provider not in PROVIDERS_BY_ID:
+                # An unknown saved provider would fall back to Custom; stay put.
+                return
             self._on_continue(saved.provider, saved.email)
             if next_step == "doctor" and data.get("secret") == "ok":
                 # The secret or sign-in is stored; only the connection test is
