@@ -128,8 +128,8 @@ def test_preferences_defaults():
     assert preferences.protect_starred is True
     assert preferences.protect_answered is True
     assert preferences.min_age_days == 30
-    assert preferences.max_moves == 50
-    assert preferences.max_per_group == 100
+    assert preferences.max_moves == 500
+    assert preferences.max_per_group == 200
     assert preferences.language == "en"
 
 
@@ -271,3 +271,14 @@ def test_app_settings_from_dict_ignores_secret_keys():
 def test_app_settings_from_dict_rejects_a_non_mapping():
     with pytest.raises(ValueError):
         AppSettings.from_dict("gmail")
+
+
+def test_default_limits_match_the_cli_defaults():
+    assert (Preferences().max_moves, Preferences().max_per_group) == (500, 200)
+
+
+def test_legacy_default_limits_migrate():
+    migrated = Preferences.from_dict({"max_moves": 50, "max_per_group": 100})
+    assert (migrated.max_moves, migrated.max_per_group) == (500, 200)
+    assert Preferences.from_dict({"max_moves": 20}).max_moves == 20
+    assert Preferences.from_dict({"max_per_group": 30}).max_per_group == 30

@@ -244,7 +244,8 @@
     },
     "replace": {
       "title": "¿Reemplazar la conexión existente?",
-      "body": "Esta configuración ya pertenece a {email}. Guardar esta cuenta reemplazaría esa conexión y su contraseña. ¿Reemplazarla?"
+      "body": "Esta configuración ya pertenece a {email}. Guardar esta cuenta reemplazaría esa conexión y su contraseña. ¿Reemplazarla?",
+      "body_transport": "Esta conexión de Outlook para {email} usa el inicio de sesión IMAP antiguo. Al guardarla se actualizará al inicio de sesión de Microsoft y se reemplazará la contraseña guardada. ¿Actualizarla?"
     }
   },
   "preferences": {

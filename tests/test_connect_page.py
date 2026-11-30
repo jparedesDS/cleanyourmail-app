@@ -1010,3 +1010,41 @@ def test_only_https_links_are_opened(qtbot, page, services):
 
     assert FakeDesktopServices.opened == []
     assert page.error_label.text() == services.translator.t("errors.unsafe_url")
+
+
+def test_connect_creates_the_config_in_the_app_language(
+    qtbot, page, services, cli
+):
+    services.translator.set_language("es")
+    page.password_edit.setText(SECRET)
+
+    _save(qtbot, page, page.connectionSucceeded)
+
+    args = cli.calls[0]["args"]
+    assert args[args.index("--lang") + 1] == "es"
+
+
+def test_an_old_outlook_connection_asks_before_upgrading(
+    qtbot, page, services, cli, monkeypatch
+):
+    path = services.config.config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        '[account]\nemail = "me@outlook.com"\n'
+        'imap_host = "outlook.office365.com"\nauth = "xoauth2"\n',
+        encoding="utf-8",
+    )
+    page.set_provider(provider_by_id("outlook"), "me@outlook.com")
+    asked: list[str] = []
+
+    def decline(parent, title, body, *args, **kwargs):
+        asked.append(body)
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(CONNECT.QMessageBox, "question", decline)
+
+    assert page._ensure_config(provider_by_id("outlook"), None) is None
+
+    t = services.translator.t
+    assert asked == [t("connect.replace.body_transport", email="me@outlook.com")]
+    assert cli.calls == []

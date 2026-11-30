@@ -399,11 +399,8 @@ def test_start_shows_the_url_code_and_the_limitation(qtbot, page, services, cli)
     assert page.outlook_limitation.text() == t("connect.outlook.blocked.body")
 
     assert _commands(cli)[0][:2] == ["init", "--email"]
-    assert "--host" in _commands(cli)[0]
-    assert _commands(cli)[0][_commands(cli)[0].index("--host") + 1] == (
-        "outlook.office365.com"
-    )
-    assert _commands(cli)[0][_commands(cli)[0].index("--auth") + 1] == "xoauth2"
+    assert _commands(cli)[0][_commands(cli)[0].index("--transport") + 1] == "graph"
+    assert not {"--host", "--auth", "--secret-file"} & set(_commands(cli)[0])
     assert _commands(cli)[1] == ["connect", "outlook", "--no-wait"]
     assert cli.calls[1]["config_path"] == services.config.config_path()
     # Microsoft's endpoint is called off the UI thread.
@@ -445,9 +442,8 @@ def test_approving_waits_then_runs_doctor_and_advances(
         _approve(qtbot, page)
 
     assert _commands(cli) == [
-        ["init", "--email", "me@outlook.com", "--host", "outlook.office365.com",
-         "--auth", "xoauth2", "--path", str(services.config.config_path()),
-         "--secret-file", str(services.config.secret_path)],
+        ["init", "--email", "me@outlook.com", "--transport", "graph",
+         "--lang", "en", "--path", str(services.config.config_path())],
         ["connect", "outlook", "--no-wait"],
         ["connect", "outlook", "--wait"],
         ["doctor"],
@@ -583,9 +579,8 @@ def test_a_config_failure_is_reported_and_no_connect_command_runs(
 
     assert page.error_label.text() == t("errors.config")
     assert _commands(cli) == [
-        ["init", "--email", "me@outlook.com", "--host", "outlook.office365.com",
-         "--auth", "xoauth2", "--path", str(services.config.config_path()),
-         "--secret-file", str(services.config.secret_path)]
+        ["init", "--email", "me@outlook.com", "--transport", "graph",
+         "--lang", "en", "--path", str(services.config.config_path())]
     ]
     assert page.start_button.isEnabled() is True
 

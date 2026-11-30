@@ -244,7 +244,8 @@
     },
     "replace": {
       "title": "Replace the existing connection?",
-      "body": "This config already belongs to {email}. Saving this account would replace that connection and its password. Replace it?"
+      "body": "This config already belongs to {email}. Saving this account would replace that connection and its password. Replace it?",
+      "body_transport": "This Outlook connection for {email} uses the old IMAP sign-in. Saving it will upgrade it to Microsoft sign-in and replace the saved password. Upgrade it?"
     }
   },
   "preferences": {

@@ -815,23 +815,30 @@ class ConnectPage(QWidget):
         ``None`` means the person declined. The password is not written in
         that case, so the previous account's ``password_file`` is untouched.
         """
+        lang = self._translator.language
         try:
             return self._services.config.ensure(
-                provider, self._email, host=host, port=993, ssl=True
+                provider, self._email, host=host, port=993, ssl=True, lang=lang
             )
         except ConfigMismatchError as exc:
             t = self._translator.t
             answer = QMessageBox.question(
                 self,
                 t("connect.replace.title"),
-                t("connect.replace.body", email=exc.existing_email or "?"),
+                t(
+                    "connect.replace.body_transport"
+                    if exc.reason == "transport"
+                    else "connect.replace.body",
+                    email=exc.existing_email or "?",
+                ),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return None
             return self._services.config.ensure(
-                provider, self._email, host=host, port=993, ssl=True, replace=True
+                provider, self._email, host=host, port=993, ssl=True, replace=True,
+                lang=lang,
             )
 
     def _clear_password_field(self) -> None:

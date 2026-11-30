@@ -20,9 +20,10 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from cleanyourmail_app.domain.models import Preferences
+from cleanyourmail_app.domain.models import LANGUAGES, Preferences
 from cleanyourmail_app.domain.providers import Provider
 from cleanyourmail_app.services.cli import CliClient
+from cleanyourmail_app.services.cli_errors import error_code
 
 CONFIG_FILENAME = "cleanyourmail.toml"
 OUTLOOK_HOST = "outlook.office365.com"
@@ -32,10 +33,10 @@ OUTLOOK_HOST = "outlook.office365.com"
 #: knows which host this provider must have.
 PROTON_HOST = "127.0.0.1"
 
-#: How far back the app asks the CLI to scan. This is the sidecar template's
-#: default (one year); the wizard has no scan-window control, so the app owns
-#: the value instead of exposing another knob.
-SCAN_DAYS = 365
+#: How far back the app asks the CLI to scan. ``0`` is the whole inbox, the
+#: CLI 2.0 default; the wizard has no scan-window control, so the app owns the
+#: value instead of exposing another knob.
+SCAN_DAYS = 0
 
 _SECTION_RE = re.compile(r"^[ \t]*\[(?P<name>[^\]\r\n]+)\][ \t]*(?:#.*)?$")
 _ASSIGNMENT_RE = re.compile(
@@ -44,11 +45,21 @@ _ASSIGNMENT_RE = re.compile(
 
 
 class ConfigServiceError(RuntimeError):
-    """The sidecar could not create, read or validate the config."""
+    """The sidecar could not create, read or validate the config.
+
+    ``code`` is the CLI error code when ``init`` failed, else ``None``.
+    """
+
+    def __init__(self, message: str = "", *, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class ConfigMismatchError(ConfigServiceError):
-    """The existing TOML belongs to another account or IMAP host.
+    """The existing TOML belongs to another account, host or transport.
+
+    ``reason`` is ``"account"``, ``"host"`` or ``"transport"`` (an Outlook
+    config that is not yet on Microsoft Graph).
 
     The app must never write this account's secret into the previous account's
     ``password_file``. The caller can either stop or explicitly replace the
@@ -61,8 +72,10 @@ class ConfigMismatchError(ConfigServiceError):
         *,
         existing_email: str = "",
         existing_host: str = "",
+        reason: str = "account",
     ) -> None:
         super().__init__(message)
+        self.reason = reason
         self.existing_email = existing_email
         self.existing_host = existing_host
 
@@ -103,6 +116,8 @@ class ConfigService:
         port: int = 993,
         ssl: bool = True,
         replace: bool = False,
+        *,
+        lang: str = "en",
     ) -> Path:
         """Create the config through ``init`` once; keep any existing file.
 
@@ -126,12 +141,18 @@ class ConfigService:
 
         ``replace`` maps to ``init --force``: it is only used after the person
         explicitly confirms replacing a different existing connection.
+
+        ``lang`` names the folder language (``init --lang``). Outlook uses
+        Microsoft Graph, so it passes no host, auth mode or secret file.
         """
         if not isinstance(provider, Provider):
             raise TypeError("ensure() needs a Provider value")
         cleaned = email.strip() if isinstance(email, str) else ""
         if "@" not in cleaned or cleaned.startswith("@") or cleaned.endswith("@"):
             raise ValueError("ensure() needs a valid email address")
+
+        if lang not in LANGUAGES:
+            raise ValueError(f"ensure() needs a language in {LANGUAGES}")
 
         cleaned_host = _clean_host(host)
         if provider.id == "custom" and cleaned_host is None:
@@ -146,17 +167,23 @@ class ConfigService:
             return path
 
         args = ["init", "--email", cleaned]
-        if provider.id == "outlook":
-            args.extend(["--host", OUTLOOK_HOST, "--auth", "xoauth2"])
+        is_outlook = provider.id == "outlook"
+        if is_outlook:
+            args.extend(["--transport", "graph"])
         elif cleaned_host is not None:
             args.extend(["--host", cleaned_host])
-        args.extend(["--path", str(path), "--secret-file", str(self.secret_path)])
+        args.extend(["--lang", lang, "--path", str(path)])
+        if not is_outlook:
+            args.extend(["--secret-file", str(self.secret_path)])
         if replace:
             args.append("--force")
 
         result = self.cli.run(args)
         if not result.get("ok"):
-            raise ConfigServiceError(f"Cannot create {path}: {_detail(result)}")
+            raise ConfigServiceError(
+                f"Cannot create {path}: {_detail(result)}",
+                code=error_code(result),
+            )
         if not path.is_file():
             raise ConfigServiceError(
                 f"The sidecar reported success but did not write {path}."
@@ -174,10 +201,13 @@ class ConfigService:
         existing = self._read_account(path)
         existing_email = existing.get("existing_email", "")
         existing_host = existing.get("existing_host", "")
+        existing_transport = existing.get("existing_transport", "imap")
 
         same_email = existing_email.strip().lower() == email.strip().lower()
         if provider.id == "outlook":
-            wanted_host: str | None = OUTLOOK_HOST
+            # Graph configs have no IMAP host to compare; a 0.6 Outlook IMAP
+            # config (no transport key) must be upgraded.
+            wanted_host: str | None = None
         elif provider.id == "proton":
             wanted_host = PROTON_HOST
         else:
@@ -186,14 +216,21 @@ class ConfigService:
             wanted_host is None
             or existing_host.strip().lower() == wanted_host.strip().lower()
         )
-        if same_email and same_host:
+        same_transport = provider.id != "outlook" or existing_transport == "graph"
+        if same_email and same_host and same_transport:
             return
 
-        reason = "another account" if not same_email else "another IMAP server"
+        if not same_email:
+            reason, text = "account", "another account"
+        elif not same_host:
+            reason, text = "host", "another IMAP server"
+        else:
+            reason, text = "transport", "an Outlook IMAP connection"
         raise ConfigMismatchError(
-            f"{path} belongs to {reason} ({existing_email or 'unknown'}).",
+            f"{path} belongs to {text} ({existing_email or 'unknown'}).",
             existing_email=existing_email,
             existing_host=existing_host,
+            reason=reason,
         )
 
     @staticmethod
@@ -210,6 +247,9 @@ class ConfigService:
         return {
             "existing_email": str(account.get("email") or ""),
             "existing_host": str(account.get("imap_host") or ""),
+            "existing_transport": str(account.get("transport") or "imap")
+            .strip()
+            .lower(),
         }
 
     def password_file(self) -> Path:

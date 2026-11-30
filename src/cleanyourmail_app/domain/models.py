@@ -83,8 +83,8 @@ class Preferences:
     protect_starred: bool = True
     protect_answered: bool = True
     min_age_days: int = 30
-    max_moves: int = 50
-    max_per_group: int = 100
+    max_moves: int = 500
+    max_per_group: int = 200
     language: str = "en"
 
     def __post_init__(self) -> None:
@@ -125,8 +125,10 @@ class Preferences:
             protect_starred=payload.get("protect_starred", True),
             protect_answered=payload.get("protect_answered", True),
             min_age_days=payload.get("min_age_days", 30),
-            max_moves=payload.get("max_moves", 50),
-            max_per_group=payload.get("max_per_group", 100),
+            max_moves=_migrate_default(payload.get("max_moves", 500), 50, 500),
+            max_per_group=_migrate_default(
+                payload.get("max_per_group", 200), 100, 200
+            ),
             language=payload.get("language", "en"),
         )
 
@@ -180,3 +182,10 @@ class AppSettings:
             preferences=Preferences.from_dict(payload.get("preferences", {})),
             last_update_check=payload.get("last_update_check", 0),
         )
+
+
+def _migrate_default(value: Any, legacy: int, current: int) -> Any:
+    """Map a stored 0.6 default limit to the CLI 2.0 default; keep the rest."""
+    if type(value) is int and value == legacy:
+        return current
+    return value
