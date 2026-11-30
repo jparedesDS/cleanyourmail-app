@@ -33,7 +33,7 @@ Sin navegador, sin servidor local, sin cuenta, sin telemetría, sin cuerpos de m
 permanente. La app solo contacta la fuente pública de releases de GitHub (para actualizaciones) y el
 Worker de feedback (solo tras pulsar Enviar y aceptar el consentimiento).
 
-> **Estado:** `0.7.1` es la versión early-MVP actual para Windows. Incluye el sidecar congelado de
+> **Estado:** `0.7.1` es la versión actual para Windows. Incluye el sidecar congelado de
 > la CLI de CleanYourMail `2.0.1` y analiza toda la bandeja de entrada, sin el límite de 365 días,
 > en lotes de los 5 remitentes más grandes. Las actualizaciones automáticas se mantienen: la app
 > instalada consulta la release pública de GitHub, verifica el SHA-256 del instalador e instala tras

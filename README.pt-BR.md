@@ -34,7 +34,7 @@ Sem navegador, sem servidor local, sem conta, sem telemetria, sem corpos de mens
 permanente. O app só contata o feed público de releases do GitHub (para atualizações) e o Worker de
 feedback (somente após você pressionar Enviar e aceitar o consentimento).
 
-> **Status:** `0.7.1` é a versão early-MVP atual para Windows. Ela inclui o sidecar congelado da CLI
+> **Status:** `0.7.1` é a versão atual para Windows. Ela inclui o sidecar congelado da CLI
 > do CleanYourMail `2.0.1` e analisa toda a caixa de entrada, sem o limite de 365 dias, em lotes dos
 > 5 maiores remetentes. As atualizações automáticas continuam: o app instalado consulta a release
 > pública do GitHub, verifica o SHA-256 do instalador e instala após uma confirmação. O Gmail

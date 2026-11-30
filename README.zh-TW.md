@@ -29,7 +29,7 @@
 
 沒有瀏覽器、本機伺服器、帳戶、遙測，不讀取郵件本文，也不會永久刪除。應用程式本身只會連線至公開的 GitHub 發行來源（用於更新）與意見回饋 Worker（僅在你按下傳送並同意後）。
 
-> **狀態：** `0.7.1` 是目前的 Windows 早期 MVP 版本。它捆綁凍結的 CleanYourMail CLI `2.0.1` sidecar，不再有 365 天限制，會掃描整個收件匣，並以最大的 5 個寄件者為一批處理。自動更新依然保留：已安裝的應用程式會檢查公開的 GitHub 發行頁、驗證安裝程式的 SHA-256，並在一次確認後安裝。Gmail 可用；Outlook.com 與 Hotmail 透過 Microsoft Graph 使用；Microsoft 365 視條件而定。請見[提供者狀態](#provider-status)。
+> **狀態：** `0.7.1` 是目前的 Windows 版本。它捆綁凍結的 CleanYourMail CLI `2.0.1` sidecar，不再有 365 天限制，會掃描整個收件匣，並以最大的 5 個寄件者為一批處理。自動更新依然保留：已安裝的應用程式會檢查公開的 GitHub 發行頁、驗證安裝程式的 SHA-256，並在一次確認後安裝。Gmail 可用；Outlook.com 與 Hotmail 透過 Microsoft Graph 使用；Microsoft 365 視條件而定。請見[提供者狀態](#provider-status)。
 
 ## 下載
 

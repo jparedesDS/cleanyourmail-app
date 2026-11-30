@@ -33,7 +33,7 @@ No browser, no local server, no account, no telemetry, no bodies, no permanent d
 itself only calls the public GitHub release feed (for updates) and the feedback Worker (only after
 you press Send and accept the consent line).
 
-> **Status:** `0.7.1` is the current Windows early-MVP release. It bundles the frozen CleanYourMail
+> **Status:** `0.7.1` is the current Windows release. It bundles the frozen CleanYourMail
 > CLI `2.0.1` sidecar and scans the whole inbox, with no 365-day limit, in batches of the 5 largest
 > senders. Automatic updates stay: the installed app checks the public GitHub release, verifies the
 > installer's SHA-256 and installs it after one confirmation. Gmail works; Outlook.com and Hotmail

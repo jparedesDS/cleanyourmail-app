@@ -34,7 +34,7 @@ Niente browser, niente server locale, niente account, niente telemetria, nessun 
 messaggi, nessuna eliminazione definitiva. L'app contatta da sola solo il feed pubblico delle release
 GitHub (per gli aggiornamenti) e il Worker di feedback (solo dopo **Invia** e il consenso).
 
-> **Stato:** `0.7.1` è l'attuale release Early MVP per Windows. Include la CLI CleanYourMail `2.0.1`
+> **Stato:** `0.7.1` è l'attuale release per Windows. Include la CLI CleanYourMail `2.0.1`
 > congelata come sidecar e analizza l'intera casella di posta, senza il limite di 365 giorni, in
 > lotti dei 5 mittenti più grandi. Gli aggiornamenti automatici restano: l'app installata controlla
 > la release pubblica GitHub, verifica lo SHA-256 dell'installer e installa dopo una conferma. Gmail

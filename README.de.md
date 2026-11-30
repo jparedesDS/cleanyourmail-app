@@ -34,7 +34,7 @@ Kein Browser, kein lokaler Server, kein Konto, keine Telemetrie, kein Zugriff au
 keine endgültige Löschung. Die App kontaktiert selbst nur den öffentlichen GitHub-Release-Feed (für
 Updates) und den Feedback-Worker (erst nach **Senden** und Zustimmung).
 
-> **Status:** `0.7.1` ist die aktuelle Early-MVP-Version für Windows. Sie bündelt die eingefrorene
+> **Status:** `0.7.1` ist die aktuelle Version für Windows. Sie bündelt die eingefrorene
 > CleanYourMail-CLI `2.0.1` als Sidecar und durchsucht das gesamte Postfach ohne 365-Tage-Limit, in
 > Stapeln der 5 größten Absender. Die automatischen Updates bleiben: Die installierte App prüft den
 > öffentlichen GitHub-Release, verifiziert den SHA-256 des Installers und installiert nach einer
